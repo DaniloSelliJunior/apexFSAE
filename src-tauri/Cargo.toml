@@ -1,0 +1,25 @@
+[package]
+name = "apex-fsae"
+version = "0.1.0"
+description = "ApexFSAE - simulador de direção e dinâmica lateral para protótipos Fórmula SAE"
+edition = "2021"
+
+[lib]
+name = "apex_fsae_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# "desktop" liga a ponte Tauri (precisa de webkit2gtk no Linux, WebView2 no Windows).
+# O núcleo de física (vehicle/, sim.rs) não depende dela:
+#   cargo test --no-default-features
+default = ["desktop"]
+desktop = ["dep:tauri"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+nalgebra = "0.33"

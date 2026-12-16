@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ApexFSAE — smoke test da Etapa 2</title>
+<style>
+  body { background:#0b0f14; color:#cfe3f2; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; margin:0; padding:16px; }
+  h3 { margin:0 0 12px; font-weight:600; }
+  .row { display:flex; gap:12px; align-items:center; margin:6px 0; }
+  .row label { width:150px; }
+  input[type=range] { width:320px; }
+  button { background:#16212c; color:#cfe3f2; border:1px solid #2b3d4f; padding:4px 10px; cursor:pointer; }
+  table { border-collapse:collapse; margin-top:12px; }
+  td, th { border:1px solid #1f2d3a; padding:3px 10px; text-align:right; }
+  th { color:#7fa6c4; font-weight:500; }
+  .sat-ok { color:#4ade80 } .sat-warn { color:#facc15 } .sat-bad { color:#f87171 }
+  #err { color:#f87171; min-height:1.4em; }
+</style>
+</head>
+<body>
+<h3>ApexFSAE — Etapa 2: ponte Tauri ↔ física (1000 Hz → 60 Hz)</h3>
+
+<div class="row"><label>Volante</label>
+  <input id="sw" type="range" min="-135" max="135" step="1" value="0"> <span id="swv">0</span>°</div>
+<div class="row"><label>Velocidade-alvo</label>
+  <input id="sp" type="range" min="0" max="80" step="1" value="30"> <span id="spv">30</span> km/h</div>
+<div class="row"><label>Ackermann</label>
+  <input id="ack" type="range" min="-50" max="150" step="5" value="80"> <span id="ackv">80</span> %</div>
+<div class="row"><label>TLLTD dianteiro</label>
+  <input id="tl" type="range" min="30" max="70" step="1" value="52"> <span id="tlv">52</span> %</div>
+<div class="row">
+  <button id="reset">Resetar</button>
+  <button id="pause">Pausar</button>
+  <span id="rate"></span>
+</div>
+<div id="err"></div>
+
+<pre id="g"></pre>
+<table id="w"></table>
+
+<script>
+  const { invoke } = window.__TAURI__.core;
+  const { listen } = window.__TAURI__.event;
+  const $ = (id) => document.getElementById(id);
+
+  let params = null, running = true, ticks = 0, lastRateT = performance.now();
+
+  const sendInputs = () => invoke('set_inputs', {
+    steeringWheelDeg: +$('sw').value, targetSpeedKmh: +$('sp').value });
+  const sendParams = async () => {
+    params.ackermann_pct = +$('ack').value;
+    params.tlltd_front = +$('tl').value / 100;
+    try { await invoke('set_params', { params }); $('err').textContent = ''; }
+    catch (e) { $('err').textContent = String(e); }
+  };
+
+  for (const [id, fn] of [['sw', sendInputs], ['sp', sendInputs], ['ack', sendParams], ['tl', sendParams]]) {
+    $(id).addEventListener('input', () => { $(id + 'v').textContent = $(id).value; fn(); });
+  }
+  $('reset').onclick = () => invoke('reset_simulation', { speedKmh: +$('sp').value });
+  $('pause').onclick = () => { running = !running; invoke('set_running', { running });
+    $('pause').textContent = running ? 'Pausar' : 'Retomar'; };
+
+  const cls = (s) => s >= 1 ? 'sat-bad' : s >= 0.8 ? 'sat-warn' : 'sat-ok';
+  const NAMES = ['FL', 'FR', 'RL', 'RR'];
+
+  listen('telemetry-tick', ({ payload: s }) => {
+    ticks++;
+    const now = performance.now();
+    if (now - lastRateT >= 1000) {
+      $('rate').textContent = `telemetria: ${(ticks * 1000 / (now - lastRateT)).toFixed(1)} Hz`;
+      ticks = 0; lastRateT = now;
+    }
+    $('g').textContent =
+`t = ${s.t.toFixed(2)} s     v = ${s.speed_kmh.toFixed(1)} km/h (alvo ${s.target_speed_kmh.toFixed(0)})
+ay = ${s.ay_g.toFixed(2)} g   ax = ${s.ax_g.toFixed(2)} g   guinada = ${s.yaw_rate_deg_s.toFixed(1)} °/s   β = ${s.body_slip_deg.toFixed(2)}°
+volante = ${s.steering_wheel_deg.toFixed(1)}°   torque = ${s.steering_torque_nm.toFixed(2)} N·m
+pose = (${s.x.toFixed(1)}, ${s.y.toFixed(1)}) m   yaw = ${s.yaw_deg.toFixed(1)}°`;
+    $('w').innerHTML = '<tr><th></th><th>Fz [N]</th><th>α [°]</th><th>δ [°]</th><th>Fy [N]</th><th>Fx [N]</th><th>uso</th><th>α/α_pico</th></tr>' +
+      s.wheels.map((w, i) => `<tr><th>${NAMES[i]}</th><td>${w.fz_n.toFixed(0)}</td><td>${w.alpha_deg.toFixed(2)}</td>
+        <td>${w.delta_deg.toFixed(2)}</td><td>${w.fy_n.toFixed(0)}</td><td>${w.fx_n.toFixed(0)}</td>
+        <td>${w.utilization.toFixed(2)}</td><td class="${cls(w.saturation)}">${w.saturation.toFixed(2)}</td></tr>`).join('');
+  });
+
+  invoke('get_params').then((p) => { params = p; });
+  sendInputs();
+</script>
+</body>
+</html>
