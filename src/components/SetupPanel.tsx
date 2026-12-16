@@ -19,6 +19,8 @@ interface NumField {
   scale?: number;
   decimals?: number;
   hint?: string;
+  /** Campo só vale quando este booleano do setup está ligado (fica travado caso contrário). */
+  enabledBy?: string;
 }
 interface BoolField {
   path: string;
@@ -46,6 +48,27 @@ const GROUPS: Group[] = [
       { path: 'caster_deg', label: 'Caster', unit: '°', min: 0, max: 10, step: 0.5, decimals: 1 },
       { path: 'caster_offset_mm', label: 'Offset do cubo (caster offset)', unit: 'mm', min: -10, max: 40, step: 1 },
       { path: 'scrub_radius_mm', label: 'Scrub radius', unit: 'mm', min: -20, max: 60, step: 1 },
+      { path: 'kpi_deg', label: 'KPI (inclinação do pino mestre)', unit: '°', min: 0, max: 15, step: 0.5, decimals: 1 },
+      {
+        path: 'rack_friction_nm',
+        label: 'Atrito da cremalheira (no volante)',
+        unit: 'N·m',
+        min: 0,
+        max: 5,
+        step: 0.1,
+        decimals: 1,
+        hint: 'Medido no carro com as rodas no ar; 0 até ter o valor.',
+      },
+    ],
+  },
+  {
+    title: 'Aerodinâmica',
+    note: 'Opcional: deixe desligado enquanto o carro não tiver asa.',
+    fields: [
+      { path: 'aero_enabled', label: 'Carro com asa', bool: true },
+      { path: 'aero_cla_m2', label: 'CL·A (downforce)', unit: 'm²', min: 0, max: 6, step: 0.1, decimals: 2, enabledBy: 'aero_enabled' },
+      { path: 'aero_cop_front', label: 'Centro de pressão (dianteiro)', unit: '%', min: 20, max: 80, step: 1, scale: 100, enabledBy: 'aero_enabled' },
+      { path: 'aero_cda_m2', label: 'CdA com asa', unit: 'm²', min: 0.5, max: 3, step: 0.05, decimals: 2, enabledBy: 'aero_enabled' },
     ],
   },
   {
@@ -209,13 +232,14 @@ export function SetupPanel(p: Props) {
         </label>
       );
     }
+    const disabled = f.enabledBy ? !getPath(root, f.enabledBy) : false;
     const scale = f.scale ?? 1;
     const decimals = f.decimals ?? 0;
     const shown = (getPath(root, f.path) as number) * scale;
     const integer = f.path === 'm.slalom_cones';
     const commit = (v: number) => set(f.path, integer ? Math.round(v) : v / scale);
     return (
-      <div key={f.path}>
+      <fieldset key={f.path} disabled={disabled} className={disabled ? 'opacity-40' : undefined}>
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="text-slate-400">{f.label}</span>
           <span className="flex items-center gap-1">
@@ -233,7 +257,7 @@ export function SetupPanel(p: Props) {
           className="mt-1 w-full accent-sky-500"
         />
         {f.hint && <p className="text-[11px] leading-4 text-slate-500">{f.hint}</p>}
-      </div>
+      </fieldset>
     );
   };
 

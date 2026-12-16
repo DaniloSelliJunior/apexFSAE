@@ -120,11 +120,15 @@ pub struct Eval {
 }
 
 /// Cargas verticais [FL, FR, RL, RR] para acelerações ax, ay (no corpo).
-pub fn wheel_loads(p: &VehicleParams, ax: f64, ay: f64) -> [f64; 4] {
+///
+/// `v` [m/s] entra só pela downforce (zero com a asa desligada), dividida entre os eixos pelo
+/// centro de pressão e igualmente entre as rodas de cada eixo.
+pub fn wheel_loads(p: &VehicleParams, ax: f64, ay: f64, v: f64) -> [f64; 4] {
     let m = p.mass();
     let (l, b, a, h) = (p.l(), p.b(), p.a(), p.h_cg());
-    let w_f = m * G * b / l; // carga estática no eixo dianteiro
-    let w_r = m * G * a / l;
+    let df = p.downforce(v);
+    let w_f = m * G * b / l + df * p.aero_cop_front; // carga no eixo dianteiro (estática + aero)
+    let w_r = m * G * a / l + df * (1.0 - p.aero_cop_front);
     let d_long = m * ax * h / l; // por eixo; ax > 0 passa carga para trás
     let d_lat_f = p.tlltd_front * m * ay * h / p.tf(); // por roda
     let d_lat_r = (1.0 - p.tlltd_front) * m * ay * h / p.tr();
@@ -141,15 +145,15 @@ pub fn wheel_loads(p: &VehicleParams, ax: f64, ay: f64) -> [f64; 4] {
 pub fn evaluate(p: &VehicleParams, s: &DynState, u: &Inputs) -> Eval {
     let m = p.mass();
     let (a, b) = (p.a(), p.b());
-    let fz = wheel_loads(p, s.ax, s.ay);
+    let v_mag = (s.vx * s.vx + s.vy * s.vy).sqrt();
+    let fz = wheel_loads(p, s.ax, s.ay, v_mag);
     let ang = steering::wheel_angles(p, u.steer_sw);
     let deltas = [ang.fl, ang.fr, 0.0, 0.0];
     let xs = [a, a, -b, -b];
     let ys = [p.tf() / 2.0, -p.tf() / 2.0, p.tr() / 2.0, -p.tr() / 2.0];
 
     // ---- Resistências (vetoriais, opostas à velocidade) ----
-    let v_mag = (s.vx * s.vx + s.vy * s.vy).sqrt();
-    let k_drag = 0.5 * p.air_density * p.drag_cda_m2 * v_mag;
+    let k_drag = 0.5 * p.air_density * p.cda() * v_mag;
     let f_roll = p.rolling_resistance * m * G * (v_mag / 0.5).tanh();
     let v_safe = v_mag.max(1e-3);
     let res_x = -k_drag * s.vx - f_roll * s.vx / v_safe;
@@ -219,7 +223,7 @@ pub fn evaluate(p: &VehicleParams, s: &DynState, u: &Inputs) -> Eval {
         };
     }
 
-    let load = |w: &WheelEval| FrontWheelLoad { fx: w.fx, fy: w.fy, pneumatic_trail: w.trail };
+    let load = |w: &WheelEval| FrontWheelLoad { fx: w.fx, fy: w.fy, pneumatic_trail: w.trail, fz: w.fz, delta: w.delta };
     let steering_torque = steering::driver_torque(p, u.steer_sw, &load(&wheels[FL]), &load(&wheels[FR]));
 
     Eval { wheels, fx_body: fx_b, fy_body: fy_b, mz_body: mz_b, steering_torque }
@@ -267,7 +271,7 @@ mod tests {
     fn soma_das_cargas_e_o_peso() {
         let q = p();
         for (ax, ay) in [(0.0, 0.0), (5.0, 0.0), (-10.0, 8.0), (3.0, -12.0)] {
-            let s: f64 = wheel_loads(&q, ax, ay).iter().sum();
+            let s: f64 = wheel_loads(&q, ax, ay, 0.0).iter().sum();
             assert!((s - q.mass() * G).abs() < 1e-9, "ax={ax} ay={ay}: {s}");
         }
     }
@@ -275,7 +279,7 @@ mod tests {
     #[test]
     fn carga_estatica_bate_com_distribuicao_de_peso() {
         let q = p();
-        let f = wheel_loads(&q, 0.0, 0.0);
+        let f = wheel_loads(&q, 0.0, 0.0, 0.0);
         let frente = f[FL] + f[FR];
         assert!((frente / (q.mass() * G) - 0.48).abs() < 1e-12);
         assert!((f[FL] - f[FR]).abs() < 1e-12);
@@ -285,7 +289,7 @@ mod tests {
     fn transferencia_lateral_segue_tlltd() {
         let q = p();
         let ay = 10.0;
-        let f = wheel_loads(&q, 0.0, ay);
+        let f = wheel_loads(&q, 0.0, ay, 0.0);
         let m_roll = q.mass() * ay * q.h_cg();
         let d_f = (f[FR] - f[FL]) / 2.0;
         let d_r = (f[RR] - f[RL]) / 2.0;
@@ -299,11 +303,27 @@ mod tests {
     #[test]
     fn aceleracao_descarrega_a_frente() {
         let q = p();
-        let f0: f64 = wheel_loads(&q, 0.0, 0.0)[FL];
-        let f1: f64 = wheel_loads(&q, 5.0, 0.0)[FL];
+        let f0: f64 = wheel_loads(&q, 0.0, 0.0, 0.0)[FL];
+        let f1: f64 = wheel_loads(&q, 5.0, 0.0, 0.0)[FL];
         assert!(f1 < f0);
         let esperado = q.mass() * 5.0 * q.h_cg() / q.l() / 2.0;
         assert!(((f0 - f1) - esperado).abs() < 1e-9);
+    }
+
+    #[test]
+    fn downforce_cresce_com_v2_e_some_com_a_asa_desligada() {
+        let mut q = p();
+        let soma = |q: &VehicleParams, v: f64| wheel_loads(q, 0.0, 0.0, v).iter().sum::<f64>();
+        assert!((soma(&q, 20.0) - q.mass() * G).abs() < 1e-9, "desligada: só o peso");
+        q.aero_enabled = true;
+        let (d10, d20) = (soma(&q, 10.0) - q.mass() * G, soma(&q, 20.0) - q.mass() * G);
+        assert!((d20 / d10 - 4.0).abs() < 1e-9, "∝ v²");
+        assert!((d20 - 0.5 * q.air_density * q.aero_cla_m2 * 400.0).abs() < 1e-9);
+        // Divisão pelo centro de pressão.
+        let f0 = wheel_loads(&q, 0.0, 0.0, 0.0);
+        let f = wheel_loads(&q, 0.0, 0.0, 20.0);
+        let frente = (f[FL] + f[FR]) - (f0[FL] + f0[FR]);
+        assert!((frente / d20 - q.aero_cop_front).abs() < 1e-9);
     }
 
     #[test]

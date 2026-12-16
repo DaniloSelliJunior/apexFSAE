@@ -96,6 +96,11 @@ pub struct VehicleParams {
     pub caster_offset_mm: f64,
     /// Scrub radius [mm] (positivo: contato do pneu fora do eixo do pino mestre).
     pub scrub_radius_mm: f64,
+    /// Inclinação do pino mestre, KPI [graus] (vista de frente; topo do eixo inclinado para dentro).
+    pub kpi_deg: f64,
+    /// Atrito da cremalheira e da coluna, medido no volante [N·m]. Atua contra o sentido em que o
+    /// volante está girando (histerese). 0 = sem atrito (padrão, até ser medido no carro).
+    pub rack_friction_nm: f64,
 
     // ---- Suspensão ----
     /// TLLTD: fração da transferência lateral de carga que passa pelo eixo dianteiro (0..1).
@@ -105,6 +110,16 @@ pub struct VehicleParams {
 
     // ---- Pneus ----
     pub tire: TireParams,
+
+    // ---- Aerodinâmica (opcional) ----
+    /// Carro com asas/difusor. Desligado: sem downforce e arrasto `drag_cda_m2`.
+    pub aero_enabled: bool,
+    /// Coeficiente de sustentação negativa × área, CL·A [m²] (downforce = ½·ρ·CL·A·v²).
+    pub aero_cla_m2: f64,
+    /// Centro de pressão: fração da downforce no eixo dianteiro (0..1).
+    pub aero_cop_front: f64,
+    /// CdA com o pacote aerodinâmico [m²] (substitui `drag_cda_m2` quando a asa está ligada).
+    pub aero_cda_m2: f64,
 
     // ---- Resistências e trem de força ----
     /// CdA [m²] (carro sem asas).
@@ -146,11 +161,18 @@ impl Default for VehicleParams {
             caster_deg: 4.5,
             caster_offset_mm: 0.0,
             scrub_radius_mm: 15.0,
+            kpi_deg: 5.0,
+            rack_friction_nm: 0.0,
 
             tlltd_front: 0.52,
             load_transfer_tau_s: 0.03,
 
             tire: TireParams::default(),
+
+            aero_enabled: false,
+            aero_cla_m2: 3.0,
+            aero_cop_front: 0.46,
+            aero_cda_m2: 1.5,
 
             drag_cda_m2: 1.1,
             air_density: 1.2,
@@ -202,6 +224,30 @@ impl VehicleParams {
     pub fn scrub(&self) -> f64 {
         self.scrub_radius_mm * 1e-3
     }
+    pub fn kpi_rad(&self) -> f64 {
+        self.kpi_deg.to_radians()
+    }
+    pub fn caster_rad(&self) -> f64 {
+        self.caster_deg.to_radians()
+    }
+
+    /// Downforce total [N] na velocidade `v` [m/s] (0 com a asa desligada).
+    pub fn downforce(&self, v: f64) -> f64 {
+        if self.aero_enabled {
+            0.5 * self.air_density * self.aero_cla_m2 * v * v
+        } else {
+            0.0
+        }
+    }
+
+    /// CdA efetivo [m²]: com asa usa `aero_cda_m2`.
+    pub fn cda(&self) -> f64 {
+        if self.aero_enabled {
+            self.aero_cda_m2
+        } else {
+            self.drag_cda_m2
+        }
+    }
 
     /// Rejeita setups fisicamente absurdos antes de chegarem ao integrador.
     pub fn validate(&self) -> Result<(), String> {
@@ -231,6 +277,11 @@ impl VehicleParams {
             ));
         }
         faixa("scrub_radius_mm", self.scrub_radius_mm, -60.0, 100.0)?;
+        faixa("kpi_deg", self.kpi_deg, 0.0, 20.0)?;
+        faixa("rack_friction_nm", self.rack_friction_nm, 0.0, 20.0)?;
+        faixa("aero_cla_m2", self.aero_cla_m2, 0.0, 10.0)?;
+        faixa("aero_cop_front", self.aero_cop_front, 0.1, 0.9)?;
+        faixa("aero_cda_m2", self.aero_cda_m2, 0.0, 5.0)?;
         faixa("tlltd_front", self.tlltd_front, 0.0, 1.0)?;
         faixa("load_transfer_tau_s", self.load_transfer_tau_s, 0.005, 0.5)?;
         faixa("drag_cda_m2", self.drag_cda_m2, 0.0, 5.0)?;

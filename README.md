@@ -10,6 +10,37 @@ Simulador de direção e dinâmica lateral para protótipos Fórmula SAE (4 roda
   os pontos de operação das 4 rodas, e exportação da corrida em CSV (`telemetry/recorder.rs`).
 - **Etapa 5** — análise automática e comparação de setups (`analysis.rs`, aba *Análise A × B*), todos os
   parâmetros editáveis no painel e setups salvos em arquivo.
+- **Etapa 6** — torque completo no volante (KPI e caster com as cargas verticais, atrito da cremalheira),
+  aerodinâmica opcional (downforce e centro de pressão), varredura de esterço em baixa velocidade e rampa em alta.
+- **Identidade visual** da Fórmula Route (mesma paleta do Route-Telemetry-Converter), temas claro e escuro.
+
+### Torque no volante (Etapa 6)
+
+Momento em torno do pino mestre de cada roda (Gillespie, *Fundamentals of Vehicle Dynamics*, cap. 8; Milliken,
+*RCVD*, cap. 19), levado ao volante por trabalho virtual:
+
+```text
+M_i = −(t_mec + t_pneu)·Fy − y_scrub·Fx − Fz·d·sin(KPI)·sin δ + s·Fz·d·sin(caster)·cos δ
+```
+
+`d` é o scrub radius (offset lateral do pino no solo) e `s` = +1 na roda esquerda, −1 na direita. O termo do KPI
+centraliza sempre (esterçar levanta o carro); o do caster só aparece com cargas diferentes entre as rodas, como em
+curva. A telemetria mostra essa parcela geométrica à parte (*Torque geom.*).
+
+**Atrito da cremalheira** (`rack_friction_nm`, padrão 0): torque de Coulomb contra o sentido em que o volante gira,
+suavizado abaixo de 5°/s. Como medir no carro: frente em cavaletes (rodas no ar), torquímetro no parafuso do
+volante ou balança de bagagem puxando o aro na tangente (torque = força × raio), girando devagar para um lado e
+para o outro em várias posições; atrito = (torque indo − torque voltando)/2.
+
+Não modelado: torção do pneu parado (manobra de estacionamento), câmber induzido pelo esterço e a forma exata do
+levantamento pelo KPI (no modelo simplificado ele depende só do offset no solo; com scrub pequeno, a parcela é
+pequena — 0,13 N·m no batente no setup padrão).
+
+### Aerodinâmica (opcional)
+
+Desligada por padrão. Ligada: downforce = ½·ρ·CL·A·v², dividida entre os eixos pelo centro de pressão, e o arrasto
+passa a usar o CdA com asa. Com a sensibilidade do pneu à carga, a aderência cresce menos que a downforce. Altura
+ao solo e arfagem não entram.
 
 ### Setup: tudo editável, salvo em arquivo
 
@@ -23,13 +54,16 @@ arquivo foi salvo recebem o valor padrão.
 
 ### Análise A × B
 
-Manobras padronizadas, rodadas fora da simulação em tempo real (~2 s por setup):
+Manobras padronizadas, rodadas fora da simulação em tempo real (~5 s por setup):
 
 - **Rampa de esterço a velocidade constante (ISO 4138):** gradiente de subesterço (roda e volante), gradiente de
   torque no volante, gradiente de deriva do corpo, ay máximo, pico de torque e a ay em que o volante começa a aliviar,
   e o tempo de volta no Skidpad estimado em regime permanente.
 - **Degrau de esterço (ISO 7401)** em até 6 velocidades, com amplitude que dá ~0,4 g em regime: tempo de resposta
   (50% do volante → 90% da guinada), tempo de pico, sobressinal e ganho de guinada.
+- **Rampa em alta velocidade** (padrão 70 km/h): gradiente de subesterço e ay máximo; mostra o efeito da asa.
+- **Varredura em baixa velocidade** (padrão 10 km/h, 30°/s, centro → batente → centro): torque no batente, parcela
+  KPI + caster e o laço ida/volta. Mesmo sem atrito há um laço pequeno, que vem da dinâmica do carro.
 
 *A* é a referência (o setup atual fixado, ou um setup salvo); *B* é o que está no painel. A tabela mostra B − A e os
 gráficos sobrepõem as curvas (A tracejado). Sem interface: `cargo run --release --no-default-features --example analise`
@@ -109,7 +143,7 @@ Evento: `telemetry-tick` → `VehicleState` (tipos em `src/types/telemetry.ts`).
 
 ## O que NÃO está modelado
 
-- Altura de roll center, cambagem, compliance, KPI/jacking, atrito da cremalheira.
+- Altura de roll center, cambagem, compliance, torção do pneu parado.
 - Downforce (só arrasto).
 - Diferencial: só ABERTO (torque igual nas duas traseiras; a roda interna limita a tração). Travado ou
   autoblocante exige dinâmica de rotação das rodas, que ainda não existe.

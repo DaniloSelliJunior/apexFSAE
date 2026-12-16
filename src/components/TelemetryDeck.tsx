@@ -131,6 +131,12 @@ export function TelemetryDeck() {
         <Readout label="Torque volante" value={s ? s.steering_torque_nm.toFixed(1) : '–'} unit="N·m" />
         <Readout label="Deriva do corpo β" value={s ? s.body_slip_deg.toFixed(1) : '–'} unit="°" />
         <Readout label="Taxa de guinada" value={s ? s.yaw_rate_deg_s.toFixed(1) : '–'} unit="°/s" />
+        <Readout label="Torque geom. (KPI+caster)" value={s ? s.steering_torque_vertical_nm.toFixed(2) : '–'} unit="N·m" />
+        <Readout
+          label="Downforce"
+          value={s ? (s.downforce_n > 0 ? s.downforce_n.toFixed(0) : 'sem asa') : '–'}
+          unit={s && s.downforce_n > 0 ? 'N' : ''}
+        />
         <Readout
           label="Erro lateral (piloto)"
           value={s && s.driver_active ? s.cross_track_m.toFixed(2) : '–'}

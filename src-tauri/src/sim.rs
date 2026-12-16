@@ -5,11 +5,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::controllers::driver::{Driver, DriverOut, Path};
 use crate::vehicle::dynamics::{self, DynState, Inputs, FL, FR, RL, RR};
+use crate::vehicle::steering::{self, FrontWheelLoad};
 use crate::vehicle::params::{ManeuverParams, VehicleParams, G};
 use crate::vehicle::tires;
 
 /// Passo de integração fixo [s] (1000 Hz).
 pub const DT: f64 = 0.001;
+/// Abaixo desta velocidade de giro do volante [graus/s] o atrito da cremalheira é suavizado
+/// (tanh): evita o salto de ±atrito em volante parado, onde o atrito real é indeterminado.
+const FRICTION_SMOOTH_DEG_S: f64 = 5.0;
 
 /// Telemetria de uma roda.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -50,8 +54,14 @@ pub struct VehicleState {
     pub body_slip_deg: f64,
     /// Volante aplicado [graus] (já com limite de batente e de taxa).
     pub steering_wheel_deg: f64,
-    /// Torque que o piloto sente no volante [N·m].
+    /// Torque que o piloto sente no volante [N·m] (inclui o atrito da cremalheira).
     pub steering_torque_nm: f64,
+    /// Parcela do torque que vem das cargas verticais (KPI + caster) [N·m].
+    pub steering_torque_vertical_nm: f64,
+    /// Velocidade de giro do volante [graus/s].
+    pub steering_rate_deg_s: f64,
+    /// Downforce total [N] (0 sem asa).
+    pub downforce_n: f64,
     /// Rodas na ordem [FL, FR, RL, RR].
     pub wheels: [WheelState; 4],
     pub target_speed_kmh: f64,
@@ -69,6 +79,7 @@ pub struct Simulator {
     time: f64,
     steer_cmd: f64,     // [rad] comando do usuário
     steer_applied: f64, // [rad] após limite de taxa e batente
+    steer_rate: f64,    // [rad/s] do último passo
     v_target: f64,      // [m/s]
     driver: Option<Driver>,
     driver_out: Option<DriverOut>,
@@ -82,6 +93,7 @@ impl Simulator {
             time: 0.0,
             steer_cmd: 0.0,
             steer_applied: 0.0,
+            steer_rate: 0.0,
             v_target: v0,
             driver: None,
             driver_out: None,
@@ -105,6 +117,7 @@ impl Simulator {
         self.time = 0.0;
         self.steer_cmd = 0.0;
         self.steer_applied = 0.0;
+        self.steer_rate = 0.0;
         self.v_target = v0;
         if let Some(d) = self.driver.as_mut() {
             d.reset();
@@ -157,7 +170,9 @@ impl Simulator {
         // Batente e limite de taxa do volante.
         let target = self.steer_cmd.clamp(-self.params.lock_rad(), self.params.lock_rad());
         let max_d = self.params.steer_rate_limit_deg_s.to_radians() * dt;
-        self.steer_applied += (target - self.steer_applied).clamp(-max_d, max_d);
+        let d_sw = (target - self.steer_applied).clamp(-max_d, max_d);
+        self.steer_applied += d_sw;
+        self.steer_rate = d_sw / dt;
 
         let u = Inputs { steer_sw: self.steer_applied, v_target: self.v_target };
         self.state = dynamics::rk4_step(&self.params, &self.state, &u, dt);
@@ -187,6 +202,18 @@ impl Simulator {
                 pneumatic_trail_mm: k.trail * 1e3,
             }
         };
+        // Atrito da cremalheira: contra o giro do volante (o piloto precisa vencê-lo).
+        let w0 = FRICTION_SMOOTH_DEG_S.to_radians();
+        let friction = self.params.rack_friction_nm * (self.steer_rate / w0).tanh();
+        let front = |i: usize| FrontWheelLoad {
+            fx: e.wheels[i].fx,
+            fy: e.wheels[i].fy,
+            pneumatic_trail: e.wheels[i].trail,
+            fz: e.wheels[i].fz,
+            delta: e.wheels[i].delta,
+        };
+        let vertical = steering::vertical_load_torque(&self.params, self.steer_applied, &front(FL), &front(FR));
+        let speed = (s.vx * s.vx + s.vy * s.vy).sqrt();
         VehicleState {
             t: self.time,
             x: s.x,
@@ -194,13 +221,16 @@ impl Simulator {
             yaw_deg: s.psi.to_degrees(),
             vx: s.vx,
             vy: s.vy,
-            speed_kmh: (s.vx * s.vx + s.vy * s.vy).sqrt() * 3.6,
+            speed_kmh: speed * 3.6,
             yaw_rate_deg_s: s.r.to_degrees(),
             ax_g: s.ax / G,
             ay_g: s.ay / G,
             body_slip_deg: s.vy.atan2(s.vx.abs().max(0.5)).to_degrees(),
             steering_wheel_deg: self.steer_applied.to_degrees(),
-            steering_torque_nm: e.steering_torque,
+            steering_torque_nm: e.steering_torque + friction,
+            steering_torque_vertical_nm: vertical,
+            steering_rate_deg_s: self.steer_rate.to_degrees(),
+            downforce_n: self.params.downforce(speed),
             wheels: [w(FL), w(FR), w(RL), w(RR)],
             target_speed_kmh: self.v_target * 3.6,
             driver_active: self.driver.is_some(),
@@ -243,6 +273,53 @@ mod tests {
         assert!(json.contains("\"steering_torque_nm\""));
         let volta: VehicleState = serde_json::from_str(&json).unwrap();
         assert_eq!(volta.wheels.len(), 4);
+    }
+
+    /// Com atrito, girar o volante para fora exige mais torque que voltar, na mesma posição:
+    /// a diferença é 2 × atrito.
+    #[test]
+    fn atrito_da_cremalheira_gera_histerese() {
+        // Mesma manobra (0 → 120° → 0 a 60°/s) com e sem atrito; mede o torque a 60° na ida e na
+        // volta. A dinâmica do carro também difere entre ida e volta, então se compara a
+        // DIFERENÇA ida − volta com e sem atrito: o acréscimo deve ser 2 × atrito.
+        let laço = |atrito: f64| {
+            let mut p = VehicleParams::default();
+            p.rack_friction_nm = atrito;
+            let mut sim = Simulator::new(p, 3.0);
+            let (mut ida, mut volta) = (f64::NAN, f64::NAN);
+            for i in 0..4200 {
+                let t = i as f64 * DT;
+                let sw = if t < 2.0 { 60.0 * t } else { (120.0 - 60.0 * (t - 2.0)).max(0.0) };
+                sim.set_inputs(sw, 10.8);
+                sim.step(DT);
+                let s = sim.snapshot();
+                if (s.steering_wheel_deg - 60.0).abs() < 0.04 {
+                    if s.steering_rate_deg_s > 0.0 {
+                        ida = s.steering_torque_nm;
+                    } else if s.steering_rate_deg_s < 0.0 {
+                        volta = s.steering_torque_nm;
+                    }
+                }
+            }
+            ida - volta
+        };
+        let (sem, com) = (laço(0.0), laço(1.5));
+        println!("ida − volta: sem atrito {sem:.3}, com 1,5 N·m {com:.3}");
+        assert!(((com - sem) - 3.0).abs() < 1e-6, "acréscimo {:.4}", com - sem);
+    }
+
+    #[test]
+    fn sem_atrito_e_sem_asa_as_leituras_novas_sao_coerentes() {
+        let mut sim = Simulator::new(VehicleParams::default(), 10.0);
+        sim.set_inputs(60.0, 36.0);
+        for _ in 0..3000 {
+            sim.step(DT);
+        }
+        let s = sim.snapshot();
+        assert_eq!(s.downforce_n, 0.0);
+        assert!(s.steering_rate_deg_s.abs() < 1e-9, "volante parado");
+        assert!(s.steering_torque_vertical_nm > 0.0, "KPI + caster centralizam");
+        assert!(s.steering_torque_vertical_nm < s.steering_torque_nm);
     }
 
     #[test]

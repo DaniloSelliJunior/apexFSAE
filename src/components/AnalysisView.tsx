@@ -39,6 +39,17 @@ function rows(speeds: number[]): Row[] {
     { label: 'Pico de torque no volante', unit: 'N·m', get: (r) => r.ramp.torque_peak_nm, decimals: 2 },
     { label: 'ay no pico de torque', unit: 'g', get: (r) => r.ramp.ay_at_torque_peak_g, decimals: 3, hint: 'depois daqui o volante alivia' },
     { label: 'Volta no Skidpad (estimada)', unit: 's', get: (r) => r.ramp.skidpad_time_est_s, decimals: 3, hint: 'regime permanente no ay máximo' },
+    { label: 'Rampa alta: gradiente de subesterço', unit: '°/g', get: (r) => r.ramp_high.understeer_gradient_deg_g, decimals: 3, hint: 'muda com a velocidade se houver asa' },
+    { label: 'Rampa alta: aceleração lateral máxima', unit: 'g', get: (r) => r.ramp_high.ay_max_g, decimals: 3 },
+    { label: 'Baixa velocidade: torque no batente', unit: 'N·m', get: (r) => r.sweep.torque_at_lock_nm, decimals: 2, hint: 'grampo' },
+    { label: 'Baixa velocidade: parcela KPI + caster no batente', unit: 'N·m', get: (r) => r.sweep.vertical_at_lock_nm, decimals: 2 },
+    {
+      label: 'Baixa velocidade: histerese a meio curso',
+      unit: 'N·m',
+      get: (r) => r.sweep.torque_half_out_nm - r.sweep.torque_half_back_nm,
+      decimals: 2,
+      hint: 'ida − volta = dinâmica do carro + 2× atrito',
+    },
   ];
   speeds.forEach((v, i) => {
     base.push(
@@ -57,7 +68,15 @@ const btn = 'rounded border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs
 
 export function AnalysisView({ params, maneuver }: Props) {
   const { a: COLOR_A, b: COLOR_B, steps: STEP_COLORS } = palette();
-  const [cfg, setCfg] = useState<AnalysisConfig>({ ramp_speed_kmh: 40, ramp_rate_deg_s: 4, step_speeds_kmh: [30, 50, 70], step_ay_g: 0.4 });
+  const [cfg, setCfg] = useState<AnalysisConfig>({
+    ramp_speed_kmh: 40,
+    ramp_rate_deg_s: 4,
+    step_speeds_kmh: [30, 50, 70],
+    step_ay_g: 0.4,
+    ramp_speed_high_kmh: 70,
+    sweep_speed_kmh: 10,
+    sweep_rate_deg_s: 30,
+  });
   const [speedsText, setSpeedsText] = useState('30, 50, 70');
   const [ref, setRef] = useState<Ref | null>(null);
   const [repA, setRepA] = useState<AnalysisReport | null>(null);
@@ -99,12 +118,17 @@ export function AnalysisView({ params, maneuver }: Props) {
   const tableRows = useMemo(() => rows(ranCfg?.step_speeds_kmh ?? []), [ranCfg]);
 
   const handling: Series[] = [];
+  const handlingHigh: Series[] = [];
   const torque: Series[] = [];
   const steps: Series[] = [];
+  const sweep: Series[] = [];
   const addRamp = (r: AnalysisReport | null, label: string, color: string, dashed: boolean) => {
     if (!r) return;
     handling.push({ label, color, dashed, points: r.ramp.points.map((p) => [p.ay_g, p.steering_wheel_deg]) });
+    handlingHigh.push({ label, color, dashed, points: r.ramp_high.points.map((p) => [p.ay_g, p.steering_wheel_deg]) });
     torque.push({ label, color, dashed, points: r.ramp.points.map((p) => [p.ay_g, p.steering_torque_nm]) });
+    // ida e volta num traço só: o laço mostra a histerese
+    sweep.push({ label, color, dashed, points: [...r.sweep.out, ...r.sweep.back] });
     r.steps.forEach((s, i) =>
       steps.push({ label: `${label} ${s.speed_kmh} km/h`, color: STEP_COLORS[i % STEP_COLORS.length], dashed, points: s.trace }),
     );
@@ -119,6 +143,12 @@ export function AnalysisView({ params, maneuver }: Props) {
           <span className="text-slate-500">Rampa (velocidade)</span>
           <span className="flex items-center gap-1">
             <input className={field} value={cfg.ramp_speed_kmh} onChange={(e) => setCfg({ ...cfg, ramp_speed_kmh: Number(e.target.value) || 0 })} /> km/h
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-500">Rampa alta</span>
+          <span className="flex items-center gap-1">
+            <input className={field} value={cfg.ramp_speed_high_kmh} onChange={(e) => setCfg({ ...cfg, ramp_speed_high_kmh: Number(e.target.value) || 0 })} /> km/h
           </span>
         </label>
         <label className="flex flex-col gap-1">
@@ -137,6 +167,12 @@ export function AnalysisView({ params, maneuver }: Props) {
           <span className="text-slate-500">ay do degrau</span>
           <span className="flex items-center gap-1">
             <input className={field} value={cfg.step_ay_g} onChange={(e) => setCfg({ ...cfg, step_ay_g: Number(e.target.value) || 0 })} /> g
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-500">Varredura (baixa vel.)</span>
+          <span className="flex items-center gap-1">
+            <input className={field} value={cfg.sweep_speed_kmh} onChange={(e) => setCfg({ ...cfg, sweep_speed_kmh: Number(e.target.value) || 0 })} /> km/h
           </span>
         </label>
         <button onClick={run} disabled={busy || !params} className="rounded bg-sky-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50">
@@ -221,6 +257,18 @@ export function AnalysisView({ params, maneuver }: Props) {
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         <XYChart title={`Curva de dirigibilidade (rampa a ${ranCfg?.ramp_speed_kmh ?? cfg.ramp_speed_kmh} km/h)`} xLabel="aceleração lateral [g]" yLabel="volante [°]" series={handling} />
         <XYChart title="Torque no volante" xLabel="aceleração lateral [g]" yLabel="torque [N·m]" series={torque} />
+        <XYChart
+          title={`Baixa velocidade (${ranCfg?.sweep_speed_kmh ?? cfg.sweep_speed_kmh} km/h): centro → batente → centro`}
+          xLabel="volante [°]"
+          yLabel="torque [N·m]"
+          series={sweep}
+        />
+        <XYChart
+          title={`Curva de dirigibilidade em alta (${ranCfg?.ramp_speed_high_kmh ?? cfg.ramp_speed_high_kmh} km/h)`}
+          xLabel="aceleração lateral [g]"
+          yLabel="volante [°]"
+          series={handlingHigh}
+        />
         <div className="xl:col-span-2">
           <XYChart title="Degrau de esterço: guinada normalizada (A tracejado)" xLabel="tempo desde o comando [s]" yLabel="r / r_regime" series={steps} yInclude={[0, 1]} height={240} />
         </div>
@@ -229,7 +277,7 @@ export function AnalysisView({ params, maneuver }: Props) {
       <p className="mt-3 text-[11px] leading-4 text-slate-500">
         Métricas medidas no simulador com manobras padronizadas (ISO 4138 e ISO 7401). Servem para comparar setups entre si:
         o pneu ainda não está calibrado com dados do TTC e o modelo não tem câmber nem relaxação do pneu, então os valores
-        absolutos não são previsão do carro real.
+        absolutos não são previsão do carro real. O torque em baixa velocidade não inclui a torção do pneu parado.
       </p>
     </div>
   );

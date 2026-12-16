@@ -22,6 +22,15 @@
 //!   - tempo de pico e sobressinal (overshoot) da taxa de guinada
 //!   - ganho de guinada em regime r/δ_volante
 //!
+//! ## Varredura de esterço em baixa velocidade
+//! A ~10 km/h o volante vai do centro ao batente e volta, em velocidade constante de giro. Mostra
+//! o torque × ângulo do volante na ida e na volta (a diferença é o atrito da cremalheira) e quanto
+//! do torque vem da geometria (KPI + caster) — é aqui que KPI, caster e scrub aparecem.
+//!
+//! ## Rampa em alta velocidade
+//! A mesma rampa numa segunda velocidade. Sem asa, o carro muda pouco com a velocidade; com asa,
+//! a downforce aumenta a aderência e o centro de pressão muda o equilíbrio.
+//!
 //! ## Limites
 //! Valem as limitações do modelo (sem câmber, sem relaxação do pneu, pneu não calibrado): os
 //! números servem para COMPARAR setups, não como previsão absoluta.
@@ -44,11 +53,25 @@ pub struct AnalysisConfig {
     pub step_speeds_kmh: Vec<f64>,
     /// Aceleração lateral alvo do degrau em regime [g] (deve ficar no trecho linear).
     pub step_ay_g: f64,
+    /// Velocidade da segunda rampa [km/h].
+    pub ramp_speed_high_kmh: f64,
+    /// Velocidade da varredura de esterço [km/h].
+    pub sweep_speed_kmh: f64,
+    /// Velocidade de giro do volante na varredura [graus/s].
+    pub sweep_rate_deg_s: f64,
 }
 
 impl Default for AnalysisConfig {
     fn default() -> Self {
-        Self { ramp_speed_kmh: 40.0, ramp_rate_deg_s: 4.0, step_speeds_kmh: vec![30.0, 50.0, 70.0], step_ay_g: 0.4 }
+        Self {
+            ramp_speed_kmh: 40.0,
+            ramp_rate_deg_s: 4.0,
+            step_speeds_kmh: vec![30.0, 50.0, 70.0],
+            step_ay_g: 0.4,
+            ramp_speed_high_kmh: 70.0,
+            sweep_speed_kmh: 10.0,
+            sweep_rate_deg_s: 30.0,
+        }
     }
 }
 
@@ -68,6 +91,15 @@ impl AnalysisConfig {
         }
         if !(0.1..=0.8).contains(&self.step_ay_g) {
             return Err(format!("ay do degrau = {} g fora de [0,1, 0,8]", self.step_ay_g));
+        }
+        if !(10.0..=140.0).contains(&self.ramp_speed_high_kmh) {
+            return Err(format!("velocidade da rampa alta = {} km/h fora de [10, 140]", self.ramp_speed_high_kmh));
+        }
+        if !(3.0..=30.0).contains(&self.sweep_speed_kmh) {
+            return Err(format!("velocidade da varredura = {} km/h fora de [3, 30]", self.sweep_speed_kmh));
+        }
+        if !(5.0..=200.0).contains(&self.sweep_rate_deg_s) {
+            return Err(format!("taxa da varredura = {} °/s fora de [5, 200]", self.sweep_rate_deg_s));
         }
         Ok(())
     }
@@ -124,10 +156,29 @@ pub struct StepResult {
     pub trace: Vec<[f64; 2]>,
 }
 
+/// Varredura de esterço em baixa velocidade.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SweepResult {
+    pub speed_kmh: f64,
+    /// Torque no batente, girando para fora [N·m].
+    pub torque_at_lock_nm: f64,
+    /// Torque a meio curso, indo e voltando [N·m].
+    pub torque_half_out_nm: f64,
+    pub torque_half_back_nm: f64,
+    /// Parcela das cargas verticais (KPI + caster) no batente [N·m].
+    pub vertical_at_lock_nm: f64,
+    /// Ida ([volante °, torque N·m]).
+    pub out: Vec<[f64; 2]>,
+    /// Volta.
+    pub back: Vec<[f64; 2]>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Report {
     pub ramp: RampResult,
+    pub ramp_high: RampResult,
     pub steps: Vec<StepResult>,
+    pub sweep: SweepResult,
 }
 
 /// Inclinação por mínimos quadrados de y(x).
@@ -147,9 +198,14 @@ fn slope(xy: &[(f64, f64)]) -> f64 {
 
 /// Rampa de esterço a velocidade constante (para à esquerda; o modelo é simétrico).
 pub fn steer_ramp(p: &VehicleParams, m: &ManeuverParams, cfg: &AnalysisConfig) -> RampResult {
-    let v = cfg.ramp_speed_kmh / 3.6;
+    steer_ramp_at(p, m, cfg, cfg.ramp_speed_kmh)
+}
+
+/// Rampa de esterço numa velocidade dada.
+pub fn steer_ramp_at(p: &VehicleParams, m: &ManeuverParams, cfg: &AnalysisConfig, kmh: f64) -> RampResult {
+    let v = kmh / 3.6;
     let mut sim = Simulator::new(p.clone(), v);
-    sim.set_inputs(0.0, cfg.ramp_speed_kmh);
+    sim.set_inputs(0.0, kmh);
     let lock = p.steering_lock_deg;
     let t_end = lock / cfg.ramp_rate_deg_s + 2.0;
     let sample_every = ((0.25 / cfg.ramp_rate_deg_s) / DT).round().max(1.0) as usize; // a cada 0,25° de volante
@@ -159,7 +215,7 @@ pub fn steer_ramp(p: &VehicleParams, m: &ManeuverParams, cfg: &AnalysisConfig) -
     let n_steps = (t_end / DT) as usize;
     for i in 0..n_steps {
         let sw = (i as f64 * DT * cfg.ramp_rate_deg_s).min(lock);
-        sim.set_inputs(sw, cfg.ramp_speed_kmh);
+        sim.set_inputs(sw, kmh);
         sim.step(DT);
         if i % sample_every == 0 {
             let s = sim.snapshot();
@@ -216,7 +272,7 @@ pub fn steer_ramp(p: &VehicleParams, m: &ManeuverParams, cfg: &AnalysisConfig) -
     let points: Vec<RampPoint> = pts.iter().step_by(stride).copied().collect();
 
     RampResult {
-        speed_kmh: cfg.ramp_speed_kmh,
+        speed_kmh: kmh,
         understeer_gradient_deg_g: k,
         understeer_gradient_sw_deg_g: k * p.steering_ratio,
         torque_gradient_nm_g: tq,
@@ -302,15 +358,67 @@ pub fn step_steer(p: &VehicleParams, kmh: f64, ay_target_g: f64, k_deg_g: f64) -
     }
 }
 
-/// Bateria completa: rampa + degraus.
+/// Varredura centro → batente → centro em baixa velocidade.
+pub fn steer_sweep(p: &VehicleParams, cfg: &AnalysisConfig) -> SweepResult {
+    let kmh = cfg.sweep_speed_kmh;
+    let mut sim = Simulator::new(p.clone(), kmh / 3.6);
+    let lock = p.steering_lock_deg;
+    let t_half = lock / cfg.sweep_rate_deg_s;
+    let n = ((2.0 * t_half + 0.3) / DT) as usize;
+    let (mut out, mut back) = (Vec::new(), Vec::new());
+    let (mut at_lock, mut vert_lock) = (0.0_f64, 0.0_f64);
+    let (mut half_out, mut half_back) = (f64::NAN, f64::NAN);
+    let every = ((0.5 / cfg.sweep_rate_deg_s) / DT).round().max(1.0) as usize; // a cada ~0,5°
+    for i in 0..n {
+        let t = i as f64 * DT;
+        let sw = if t <= t_half { cfg.sweep_rate_deg_s * t } else { (lock - cfg.sweep_rate_deg_s * (t - t_half)).max(0.0) };
+        sim.set_inputs(sw, kmh);
+        sim.step(DT);
+        let s = sim.snapshot();
+        let going_out = s.steering_rate_deg_s > 1e-6;
+        let going_back = s.steering_rate_deg_s < -1e-6;
+        if going_out && s.steering_wheel_deg >= 0.98 * lock {
+            at_lock = s.steering_torque_nm;
+            vert_lock = s.steering_torque_vertical_nm;
+        }
+        if (s.steering_wheel_deg - lock / 2.0).abs() < cfg.sweep_rate_deg_s * DT {
+            if going_out {
+                half_out = s.steering_torque_nm;
+            } else if going_back {
+                half_back = s.steering_torque_nm;
+            }
+        }
+        if i % every == 0 {
+            let pt = [s.steering_wheel_deg, s.steering_torque_nm];
+            if going_out {
+                out.push(pt);
+            } else if going_back {
+                back.push(pt);
+            }
+        }
+    }
+    SweepResult {
+        speed_kmh: kmh,
+        torque_at_lock_nm: at_lock,
+        torque_half_out_nm: half_out,
+        torque_half_back_nm: half_back,
+        vertical_at_lock_nm: vert_lock,
+        out,
+        back,
+    }
+}
+
+/// Bateria completa: rampas, degraus e varredura.
 pub fn analyze(p: &VehicleParams, m: &ManeuverParams, cfg: &AnalysisConfig) -> Result<Report, String> {
     p.validate()?;
     m.validate()?;
     cfg.validate()?;
     let ramp = steer_ramp(p, m, cfg);
+    let ramp_high = steer_ramp_at(p, m, cfg, cfg.ramp_speed_high_kmh);
     let k = ramp.understeer_gradient_deg_g;
     let steps = cfg.step_speeds_kmh.iter().map(|&v| step_steer(p, v, cfg.step_ay_g, k)).collect();
-    Ok(Report { ramp, steps })
+    let sweep = steer_sweep(p, cfg);
+    Ok(Report { ramp, ramp_high, steps, sweep })
 }
 
 #[cfg(test)]
@@ -367,6 +475,51 @@ mod tests {
         // Ganho em regime coerente: r = ay/v.
         let r_kin = (0.4 * G / (50.0 / 3.6)).to_degrees();
         assert!((s.yaw_rate_ss_deg_s / r_kin - 1.0).abs() < 0.06);
+    }
+
+    #[test]
+    fn asa_aumenta_o_limite_em_alta_e_centro_de_pressao_atras_da_subesterco() {
+        let mp = ManeuverParams::default();
+        let cfg = quick();
+        let sem = steer_ramp_at(&VehicleParams::default(), &mp, &cfg, 70.0);
+        let mut com = VehicleParams::default();
+        com.aero_enabled = true;
+        let r_com = steer_ramp_at(&com, &mp, &cfg, 70.0);
+        println!("70 km/h: ay máx sem asa {:.3} g, com asa {:.3} g", sem.ay_max_g, r_com.ay_max_g);
+        assert!(r_com.ay_max_g > sem.ay_max_g + 0.05);
+        // Centro de pressão mais para trás ⇒ traseira ganha mais aderência ⇒ mais subesterço.
+        let mut tras = com.clone();
+        tras.aero_cop_front = 0.30;
+        let mut frente = com.clone();
+        frente.aero_cop_front = 0.60;
+        let (kt, kf) = (
+            steer_ramp_at(&tras, &mp, &cfg, 90.0).understeer_gradient_deg_g,
+            steer_ramp_at(&frente, &mp, &cfg, 90.0).understeer_gradient_deg_g,
+        );
+        println!("90 km/h: K com CP atrás {kt:.3}, à frente {kf:.3} °/g");
+        assert!(kt > kf);
+    }
+
+    #[test]
+    fn varredura_mostra_kpi_e_atrito() {
+        let cfg = AnalysisConfig { sweep_rate_deg_s: 60.0, ..Default::default() };
+        let base = steer_sweep(&VehicleParams::default(), &cfg);
+        let mut q = VehicleParams::default();
+        q.kpi_deg = 12.0;
+        q.scrub_radius_mm = 40.0;
+        let geo = steer_sweep(&q, &cfg);
+        println!(
+            "batente: base {:.2} N·m (vertical {:.2}) | KPI 12°/scrub 40 mm {:.2} (vertical {:.2})",
+            base.torque_at_lock_nm, base.vertical_at_lock_nm, geo.torque_at_lock_nm, geo.vertical_at_lock_nm
+        );
+        assert!(geo.vertical_at_lock_nm > base.vertical_at_lock_nm);
+        assert!(base.out.len() > 10 && base.back.len() > 10);
+        let mut f = VehicleParams::default();
+        f.rack_friction_nm = 2.0;
+        let fr = steer_sweep(&f, &cfg);
+        let hist = fr.torque_half_out_nm - fr.torque_half_back_nm;
+        let hist0 = base.torque_half_out_nm - base.torque_half_back_nm;
+        assert!(((hist - hist0) - 4.0).abs() < 0.05, "histerese {hist:.3} vs {hist0:.3}");
     }
 
     #[test]

@@ -33,6 +33,9 @@ export interface VehicleState {
   body_slip_deg: number;
   steering_wheel_deg: number;
   steering_torque_nm: number;
+  steering_torque_vertical_nm: number;
+  steering_rate_deg_s: number;
+  downforce_n: number;
   wheels: [WheelState, WheelState, WheelState, WheelState];
   target_speed_kmh: number;
   /** true quando o piloto virtual está dirigindo. */
@@ -70,9 +73,15 @@ export interface VehicleParams {
   caster_deg: number;
   caster_offset_mm: number;
   scrub_radius_mm: number;
+  kpi_deg: number;
+  rack_friction_nm: number;
   tlltd_front: number;
   load_transfer_tau_s: number;
   tire: TireParams;
+  aero_enabled: boolean;
+  aero_cla_m2: number;
+  aero_cop_front: number;
+  aero_cda_m2: number;
   drag_cda_m2: number;
   air_density: number;
   rolling_resistance: number;
@@ -118,6 +127,9 @@ export interface AnalysisConfig {
   ramp_rate_deg_s: number;
   step_speeds_kmh: number[];
   step_ay_g: number;
+  ramp_speed_high_kmh: number;
+  sweep_speed_kmh: number;
+  sweep_rate_deg_s: number;
 }
 
 export interface RampPoint {
@@ -156,9 +168,21 @@ export interface StepResult {
   trace: [number, number][];
 }
 
+export interface SweepResult {
+  speed_kmh: number;
+  torque_at_lock_nm: number;
+  torque_half_out_nm: number;
+  torque_half_back_nm: number;
+  vertical_at_lock_nm: number;
+  out: [number, number][];
+  back: [number, number][];
+}
+
 export interface AnalysisReport {
   ramp: RampResult;
+  ramp_high: RampResult;
   steps: StepResult[];
+  sweep: SweepResult;
 }
 
 /**
