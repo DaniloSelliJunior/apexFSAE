@@ -6,6 +6,22 @@ Simulador de direção e dinâmica lateral para protótipos Fórmula SAE (4 roda
 - **Etapa 2** — `dynamics.rs` (RK4, 1000 Hz), `sim.rs` e a ponte Tauri v2 em `lib.rs` (evento `telemetry-tick` a 60 Hz).
 - **Etapa 3** — bancada visual (React + TypeScript + Tailwind + uPlot): carro de 4 rodas com vetores de força
   coloridos por saturação, Skidpad/Slalom, controle manual por mouse/teclado, sliders de setup em tempo real.
+- **Etapa 4** — piloto automático Pure Pursuit (`controllers/driver.rs`) para Skidpad e Slalom, gráfico Fy × α com
+  os pontos de operação das 4 rodas, e exportação da corrida em CSV (`telemetry/recorder.rs`).
+
+### Piloto automático
+
+Pure Pursuit a partir do eixo traseiro: `δ = atan2(2·L·sin α, L_d)`, com `L_d = clamp(1,5 + 0,25·vx, 2,5, 12)` m.
+O carro é projetado no segmento mais próximo da trajetória e o alvo é interpolado entre vértices, então o comando é
+contínuo (sem degraus no torque do volante). Ligue em *Piloto IA* (indisponível no modo Livre); o volante manual é
+ignorado enquanto o piloto estiver ativo. O erro lateral com sinal aparece na telemetria e no CSV.
+
+### CSV
+
+`Exportar CSV` grava `apexfsae_<epoch>.csv` na pasta Downloads (ou na home, se não existir). Separador vírgula, ponto
+decimal, 100 Hz, até 10 min por corrida (o recorder descarta os mais antigos). 43 colunas: estado do carro, comandos,
+erro lateral e, por roda (`fl_`, `fr_`, `rl_`, `rr_`): `fz_n, fx_n, fy_n, alpha_deg, delta_deg, saturation, utilization`.
+Resetar a simulação limpa a gravação.
 
 ## Rodar
 
@@ -43,6 +59,9 @@ Windows: WebView2 (já vem no Windows 11).
 | `reset_simulation` | `{ speedKmh? }` | — |
 | `set_running` | `{ running }` | — |
 | `get_state` | — | `VehicleState` |
+| `set_driver` | `{ mode: "off" \| "skidpad" \| "slalom", slalomSpacingM? }` | trajetória de referência (`[x, y][]`, decimada) ou erro |
+| `get_tire_curves` | `{ fz: number[] }` (até 8 cargas, N) | curvas Fy(α), 0–25°, 101 pontos cada |
+| `export_csv` | — | caminho do arquivo gravado |
 
 Evento: `telemetry-tick` → `VehicleState` (tipos em `src/types/telemetry.ts`).
 

@@ -35,6 +35,12 @@ export interface VehicleState {
   steering_torque_nm: number;
   wheels: [WheelState, WheelState, WheelState, WheelState];
   target_speed_kmh: number;
+  /** true quando o piloto virtual está dirigindo. */
+  driver_active: boolean;
+  /** Erro lateral ao caminho [m] (+ = à esquerda). 0 no modo manual. */
+  cross_track_m: number;
+  /** Ponto de lookahead do piloto [m]; null no modo manual. */
+  lookahead: [number, number] | null;
 }
 
 export interface TireParams {
@@ -83,6 +89,9 @@ export interface VehicleParams {
  *   reset_simulation({ speedKmh? })
  *   set_running({ running })
  *   get_state()                                    -> VehicleState
+ *   set_driver({ mode, slalomSpacingM? })          -> [x, y][]  (prévia do caminho; [] no manual)
+ *   get_tire_curves({ fz })                        -> [α°, Fy N][][]  (uma curva por Fz)
+ *   export_csv()                                   -> caminho do arquivo salvo em Downloads
  *
  * Atenção: o Tauri converte os nomes dos argumentos de snake_case (Rust) para camelCase (JS).
  */

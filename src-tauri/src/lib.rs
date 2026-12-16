@@ -4,7 +4,9 @@
 //! - `desktop` (feature padrão): thread de simulação a 1000 Hz, evento `telemetry-tick` a 60 Hz
 //!   e comandos Tauri para o frontend.
 
+pub mod controllers;
 pub mod sim;
+pub mod telemetry;
 pub mod vehicle;
 
 #[cfg(feature = "desktop")]
@@ -16,10 +18,12 @@ mod desktop {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use tauri::{AppHandle, Emitter, State};
+    use tauri::{AppHandle, Emitter, Manager, State};
 
     use crate::sim::{Simulator, VehicleState, DT};
+    use crate::telemetry::recorder::Recorder;
     use crate::vehicle::params::VehicleParams;
+    use crate::vehicle::tires;
 
     /// Velocidade inicial/alvo ao abrir e ao resetar [km/h].
     const DEFAULT_SPEED_KMH: f64 = 30.0;
@@ -28,10 +32,13 @@ mod desktop {
     /// Se a thread atrasar mais que isto (janela arrastada, laptop dormindo), a simulação
     /// desacelera em vez de tentar recuperar centenas de passos de uma vez.
     const MAX_CATCHUP_S: f64 = 0.05;
+    /// Grava 1 amostra a cada 10 passos de física (100 Hz de tempo de simulação).
+    const RECORD_EVERY_STEPS: u64 = 10;
 
     struct Shared {
         sim: Simulator,
         running: bool,
+        rec: Recorder,
     }
 
     /// Estado compartilhado entre a thread de física e os comandos Tauri.
@@ -68,7 +75,52 @@ mod desktop {
     #[tauri::command]
     fn reset_simulation(h: State<'_, SimHandle>, speed_kmh: Option<f64>) {
         let v = speed_kmh.unwrap_or(DEFAULT_SPEED_KMH) / 3.6;
-        h.lock().sim.reset(v);
+        let mut g = h.lock();
+        g.sim.reset(v);
+        g.rec.clear(); // a gravação é sempre da corrida atual
+    }
+
+    /// Quem dirige: "manual", "skidpad" ou "slalom" (com espaçamento em metros).
+    /// Devolve a prévia do caminho de referência como lista de [x, y] (vazia no manual).
+    #[tauri::command]
+    fn set_driver(
+        h: State<'_, SimHandle>,
+        mode: String,
+        slalom_spacing_m: Option<f64>,
+    ) -> Result<Vec<[f64; 2]>, String> {
+        h.lock().sim.set_driver(&mode, slalom_spacing_m.unwrap_or(9.0))
+    }
+
+    /// Curvas Fy×α (α em graus, Fy em N) para cada carga vertical pedida.
+    #[tauri::command]
+    fn get_tire_curves(h: State<'_, SimHandle>, fz: Vec<f64>) -> Vec<Vec<[f64; 2]>> {
+        let g = h.lock();
+        let t = &g.sim.params().tire;
+        fz.iter().take(8).map(|&f| tires::fy_curve(t, f, 25.0, 101)).collect()
+    }
+
+    /// Salva a corrida atual em CSV na pasta Downloads e devolve o caminho do arquivo.
+    #[tauri::command]
+    fn export_csv(app: AppHandle, h: State<'_, SimHandle>) -> Result<String, String> {
+        let csv = {
+            let g = h.lock();
+            if g.rec.is_empty() {
+                return Err("Nada gravado ainda: aperte Iniciar e dirija um pouco.".into());
+            }
+            g.rec.to_csv()
+        };
+        let dir = app
+            .path()
+            .download_dir()
+            .or_else(|_| app.path().home_dir())
+            .map_err(|e| format!("Não achei a pasta Downloads: {e}"))?;
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let path = dir.join(format!("apexfsae_{ts}.csv"));
+        std::fs::write(&path, csv).map_err(|e| format!("Falha ao salvar {}: {e}", path.display()))?;
+        Ok(path.display().to_string())
     }
 
     /// Pausa/retoma a física (a telemetria continua sendo emitida).
@@ -98,18 +150,24 @@ mod desktop {
                 let mut last = Instant::now();
                 let mut next_emit = last;
                 let mut acc = 0.0_f64;
+                let mut steps: u64 = 0;
                 loop {
                     let now = Instant::now();
                     let elapsed = now.duration_since(last).as_secs_f64().min(MAX_CATCHUP_S);
                     last = now;
 
                     let frame: Option<VehicleState> = {
-                        let mut g = shared.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                        let g = &mut *guard; // empréstimos disjuntos de g.sim e g.rec
                         if g.running {
                             acc += elapsed;
                             while acc >= DT {
                                 g.sim.step(DT);
                                 acc -= DT;
+                                steps += 1;
+                                if steps % RECORD_EVERY_STEPS == 0 {
+                                    g.rec.push(g.sim.snapshot());
+                                }
                             }
                         } else {
                             acc = 0.0;
@@ -141,6 +199,7 @@ mod desktop {
         let shared = Arc::new(Mutex::new(Shared {
             sim: Simulator::new(VehicleParams::default(), v0),
             running: true,
+            rec: Recorder::new(),
         }));
 
         let for_thread = Arc::clone(&shared);
@@ -156,7 +215,10 @@ mod desktop {
                 set_inputs,
                 reset_simulation,
                 set_running,
-                get_state
+                get_state,
+                set_driver,
+                get_tire_curves,
+                export_csv
             ])
             .run(tauri::generate_context!())
             .expect("erro ao executar o ApexFSAE");

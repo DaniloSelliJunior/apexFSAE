@@ -112,6 +112,18 @@ pub fn peak_slip_angle(t: &TireParams, fz: f64) -> f64 {
     0.5 * (lo + hi) / b
 }
 
+/// Curva Fy×α pura para `fz`, de −`alpha_max_deg` a +`alpha_max_deg`, em `n` pontos
+/// ([α em graus, Fy em N]). Alimenta o gráfico "onde cada roda está trabalhando".
+pub fn fy_curve(t: &TireParams, fz: f64, alpha_max_deg: f64, n: usize) -> Vec<[f64; 2]> {
+    let n = n.max(2);
+    (0..n)
+        .map(|i| {
+            let a = -alpha_max_deg + 2.0 * alpha_max_deg * i as f64 / (n - 1) as f64;
+            [a, fy_pure(t, fz, a.to_radians())]
+        })
+        .collect()
+}
+
 /// Saturação em deriva: |α|/α_pico. 1 = no pico, > 1 = além do pico (pneu escorregando).
 /// É o melhor indicador para colorir o vetor de força, pois Fy CAI depois do pico e a
 /// razão Fy/(μFz) sozinha subestima um pneu que já passou do limite.
@@ -171,6 +183,15 @@ mod tests {
             }
             assert!((analitico - best_a).abs() < 2e-4, "Fz={fz}: {analitico} vs {best_a}");
         }
+    }
+
+    #[test]
+    fn curva_e_simetrica_e_tem_o_numero_pedido_de_pontos() {
+        let c = fy_curve(&tire(), 800.0, 20.0, 41);
+        assert_eq!(c.len(), 41);
+        assert!((c[0][0] + 20.0).abs() < 1e-12 && (c[40][0] - 20.0).abs() < 1e-12);
+        assert!((c[0][1] + c[40][1]).abs() < 1e-9, "Fy ímpar em α");
+        assert!(c[20][1].abs() < 1e-9, "Fy(0) = 0");
     }
 
     #[test]

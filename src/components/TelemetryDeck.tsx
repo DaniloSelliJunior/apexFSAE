@@ -3,6 +3,7 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { store, WINDOW_S, type History } from '../lib/store';
 import type { VehicleState } from '../types/telemetry';
+import { TireChart } from './TireChart';
 
 interface SeriesDef {
   label: string;
@@ -26,7 +27,7 @@ function LiveChart(props: { title: string; unit: string; series: SeriesDef[]; da
     const u = new uPlot(
       {
         width: Math.max(200, wrap.clientWidth),
-        height: 118,
+        height: 100,
         legend: { show: false },
         cursor: { show: false },
         select: { show: false, left: 0, top: 0, width: 0, height: 0 },
@@ -44,7 +45,7 @@ function LiveChart(props: { title: string; unit: string; series: SeriesDef[]; da
       wrap,
     );
 
-    const ro = new ResizeObserver(() => u.setSize({ width: Math.max(200, wrap.clientWidth), height: 118 }));
+    const ro = new ResizeObserver(() => u.setSize({ width: Math.max(200, wrap.clientWidth), height: 100 }));
     ro.observe(wrap);
 
     // ~30 fps é suficiente para um gráfico e poupa a GPU/CPU.
@@ -114,6 +115,12 @@ export function TelemetryDeck() {
         <Readout label="Acel. lateral" value={s ? s.ay_g.toFixed(2) : '–'} unit="g" />
         <Readout label="Torque volante" value={s ? s.steering_torque_nm.toFixed(1) : '–'} unit="N·m" />
         <Readout label="Deriva do corpo β" value={s ? s.body_slip_deg.toFixed(1) : '–'} unit="°" />
+        <Readout label="Taxa de guinada" value={s ? s.yaw_rate_deg_s.toFixed(1) : '–'} unit="°/s" />
+        <Readout
+          label="Erro lateral (piloto)"
+          value={s && s.driver_active ? s.cross_track_m.toFixed(2) : '–'}
+          unit="m"
+        />
       </div>
 
       <LiveChart
@@ -143,6 +150,7 @@ export function TelemetryDeck() {
         ]}
         data={(h) => [h.t, h.alphaF, h.alphaR]}
       />
+      <TireChart />
     </div>
   );
 }

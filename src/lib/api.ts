@@ -12,6 +12,13 @@ export const api = {
     invoke<void>('set_inputs', { steeringWheelDeg, targetSpeedKmh }),
   reset: (speedKmh?: number) => invoke<void>('reset_simulation', { speedKmh }),
   setRunning: (running: boolean) => invoke<void>('set_running', { running }),
+  /** mode: "manual" | "skidpad" | "slalom". Devolve a prévia do caminho de referência. */
+  setDriver: (mode: string, slalomSpacingM: number) =>
+    invoke<[number, number][]>('set_driver', { mode, slalomSpacingM }),
+  /** Uma curva Fy×α ([α em °, Fy em N]) para cada carga vertical pedida. */
+  getTireCurves: (fz: number[]) => invoke<[number, number][][]>('get_tire_curves', { fz }),
+  /** Salva a corrida atual em CSV na pasta Downloads; devolve o caminho. */
+  exportCsv: () => invoke<string>('export_csv'),
 };
 
 export function onTelemetry(cb: (s: VehicleState) => void): Promise<UnlistenFn> {

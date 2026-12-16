@@ -227,6 +227,7 @@ export function drawScene(
   p: VehicleParams | null,
   cones: Cone[],
   guides: Guide[],
+  refPath: [number, number][],
   trail: [number, number][],
 ) {
   ctx.fillStyle = '#0a0e13';
@@ -251,6 +252,18 @@ export function drawScene(
   }
   ctx.setLineDash([]);
 
+  // caminho de referência do piloto
+  if (refPath.length > 1) {
+    ctx.setLineDash([6 * px, 6 * px]);
+    ctx.lineWidth = 2 * px;
+    ctx.strokeStyle = 'rgba(34,211,238,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(refPath[0][0], refPath[0][1]);
+    for (let i = 1; i < refPath.length; i++) ctx.lineTo(refPath[i][0], refPath[i][1]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   // rastro
   if (trail.length > 1) {
     ctx.lineWidth = 2 * px;
@@ -273,6 +286,20 @@ export function drawScene(
   }
 
   if (s && p) drawCar(ctx, s, p, cam.scale);
+
+  // ponto de lookahead do Pure Pursuit
+  if (s && s.lookahead) {
+    ctx.strokeStyle = 'rgba(34,211,238,0.5)';
+    ctx.lineWidth = 1 * px;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.lookahead[0], s.lookahead[1]);
+    ctx.stroke();
+    ctx.fillStyle = '#22d3ee';
+    ctx.beginPath();
+    ctx.arc(s.lookahead[0], s.lookahead[1], 5 * px, 0, 2 * Math.PI);
+    ctx.fill();
+  }
   ctx.restore();
 
   // HUD em pixels de tela

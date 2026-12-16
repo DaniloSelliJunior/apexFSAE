@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::controllers::driver::{Driver, DriverOut, Path, SLALOM_AMP, SLALOM_CONES};
 use crate::vehicle::dynamics::{self, DynState, Inputs, FL, FR, RL, RR};
 use crate::vehicle::params::{VehicleParams, G};
 use crate::vehicle::tires;
@@ -56,6 +57,12 @@ pub struct VehicleState {
     /// Rodas na ordem [FL, FR, RL, RR].
     pub wheels: [WheelState; 4],
     pub target_speed_kmh: f64,
+    /// `true` quando o piloto virtual (Pure Pursuit) está dirigindo.
+    pub driver_active: bool,
+    /// Erro lateral ao caminho de referência [m] (+ = à esquerda). 0 no modo manual.
+    pub cross_track_m: f64,
+    /// Ponto de lookahead do piloto [m]; `null` no modo manual.
+    pub lookahead: Option<[f64; 2]>,
 }
 
 pub struct Simulator {
@@ -65,6 +72,8 @@ pub struct Simulator {
     steer_cmd: f64,     // [rad] comando do usuário
     steer_applied: f64, // [rad] após limite de taxa e batente
     v_target: f64,      // [m/s]
+    driver: Option<Driver>,
+    driver_out: Option<DriverOut>,
 }
 
 impl Simulator {
@@ -76,6 +85,8 @@ impl Simulator {
             steer_cmd: 0.0,
             steer_applied: 0.0,
             v_target: v0,
+            driver: None,
+            driver_out: None,
         }
     }
 
@@ -97,6 +108,33 @@ impl Simulator {
         self.steer_cmd = 0.0;
         self.steer_applied = 0.0;
         self.v_target = v0;
+        if let Some(d) = self.driver.as_mut() {
+            d.reset();
+        }
+        self.driver_out = None;
+    }
+
+    /// Escolhe quem dirige: `"manual"`, `"skidpad"` ou `"slalom"`. Devolve a prévia do caminho de
+    /// referência (vazia no manual) para a UI desenhar. Não reposiciona o carro.
+    pub fn set_driver(&mut self, mode: &str, slalom_spacing_m: f64) -> Result<Vec<[f64; 2]>, String> {
+        let path = match mode {
+            "manual" => {
+                self.driver = None;
+                self.driver_out = None;
+                return Ok(Vec::new());
+            }
+            "skidpad" => Path::skidpad(),
+            "slalom" => {
+                if !(3.0..=30.0).contains(&slalom_spacing_m) {
+                    return Err(format!("espaçamento do slalom = {slalom_spacing_m} m fora de [3, 30]"));
+                }
+                Path::slalom(slalom_spacing_m, SLALOM_CONES, SLALOM_AMP)
+            }
+            outro => return Err(format!("modo de piloto desconhecido: {outro}")),
+        };
+        let preview = path.preview(400);
+        self.driver = Some(Driver::new(path));
+        Ok(preview)
     }
 
     /// Entradas do usuário: volante [graus] e velocidade-alvo [km/h].
@@ -115,6 +153,12 @@ impl Simulator {
 
     /// Avança `dt` segundos.
     pub fn step(&mut self, dt: f64) {
+        // Piloto virtual: sobrescreve o volante comandado a cada passo.
+        if let Some(d) = self.driver.as_mut() {
+            let out = d.steer(&self.params, &self.state);
+            self.steer_cmd = out.steer_sw;
+            self.driver_out = Some(out);
+        }
         // Batente e limite de taxa do volante.
         let target = self.steer_cmd.clamp(-self.params.lock_rad(), self.params.lock_rad());
         let max_d = STEER_RATE_LIMIT_DEG_S.to_radians() * dt;
@@ -164,6 +208,9 @@ impl Simulator {
             steering_torque_nm: e.steering_torque,
             wheels: [w(FL), w(FR), w(RL), w(RR)],
             target_speed_kmh: self.v_target * 3.6,
+            driver_active: self.driver.is_some(),
+            cross_track_m: self.driver_out.map_or(0.0, |o| o.cross_track),
+            lookahead: self.driver_out.map(|o| o.lookahead),
         }
     }
 }

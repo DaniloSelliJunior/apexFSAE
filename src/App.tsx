@@ -23,6 +23,9 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [autoCenter, setAutoCenter] = useState(true);
   const [follow, setFollow] = useState(true);
+  const [pilot, setPilot] = useState(false);
+  const [refPath, setRefPath] = useState<[number, number][]>([]);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
 
   const steering = useSteering(params?.steering_lock_deg ?? 135, autoCenter, DEFAULT_SPEED_KMH);
 
@@ -61,6 +64,12 @@ export default function App() {
     );
   }, []);
 
+  // Piloto: troca o modo no Rust e recebe de volta a prévia do caminho de referência.
+  useEffect(() => {
+    const mode = pilot && track !== 'free' ? track : 'manual';
+    api.setDriver(mode, slalomSpacing).then(setRefPath, () => setRefPath([]));
+  }, [pilot, track, slalomSpacing]);
+
   // Setup → Rust, com debounce (um slider arrastado gera dezenas de eventos).
   const timer = useRef<number>();
   const onParams = useCallback((next: VehicleParams) => {
@@ -94,6 +103,14 @@ export default function App() {
     });
   };
 
+  const onExport = () => {
+    api.exportCsv().then(
+      (path) => setExportMsg(`Salvo em ${path}`),
+      (e) => setExportMsg(`Erro: ${String(e)}`),
+    );
+    window.setTimeout(() => setExportMsg(null), 10000);
+  };
+
   return (
     <div className="grid h-screen grid-cols-[300px_minmax(0,1fr)_400px] bg-[#0a0e13] text-slate-200">
       <aside className="min-h-0 border-r border-slate-800 bg-[#0d131a]">
@@ -107,7 +124,7 @@ export default function App() {
         </header>
         {fatal && <div className="border-b border-red-900/50 bg-red-950/40 px-4 py-2 text-xs text-red-300">{fatal}</div>}
         <div className="min-h-0 flex-1">
-          <TrackCanvas params={params} track={track} slalomSpacing={slalomSpacing} follow={follow} steering={steering} />
+          <TrackCanvas params={params} track={track} slalomSpacing={slalomSpacing} follow={follow} refPath={refPath} steering={steering} />
         </div>
         <PlaybackBar
           track={track}
@@ -126,6 +143,10 @@ export default function App() {
           follow={follow}
           onFollow={setFollow}
           onReset={onReset}
+          pilot={pilot}
+          onPilot={setPilot}
+          onExport={onExport}
+          exportMsg={exportMsg}
         />
       </main>
 

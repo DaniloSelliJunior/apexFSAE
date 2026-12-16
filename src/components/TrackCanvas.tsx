@@ -10,17 +10,18 @@ interface Props {
   track: TrackId;
   slalomSpacing: number;
   follow: boolean;
+  refPath: [number, number][];
   steering: ReturnType<typeof useSteering>;
 }
 
-export function TrackCanvas({ params, track, slalomSpacing, follow, steering }: Props) {
+export function TrackCanvas({ params, track, slalomSpacing, follow, refPath, steering }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const layout = useMemo(() => layoutFor(track, slalomSpacing), [track, slalomSpacing]);
 
   // Tudo que o laço de desenho lê vai por ref: o laço não pode ser recriado a cada render.
-  const live = useRef({ params, layout, follow });
-  live.current = { params, layout, follow };
+  const live = useRef({ params, layout, follow, refPath });
+  live.current = { params, layout, follow, refPath };
   const zoom = useRef(1);
 
   useEffect(() => {
@@ -48,13 +49,13 @@ export function TrackCanvas({ params, track, slalomSpacing, follow, steering }: 
 
     let raf = 0;
     const frame = () => {
-      const { params: p, layout: lay, follow: fol } = live.current;
+      const { params: p, layout: lay, follow: fol, refPath: ref } = live.current;
       const s = store.latest;
       const cam: Camera = fol && s
         ? { x: s.x, y: s.y, scale: 26 * zoom.current }
         : { x: lay.view.x, y: lay.view.y, scale: lay.view.scale * zoom.current };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawScene(ctx, w, h, cam, s, p, lay.cones, lay.guides, store.trail);
+      drawScene(ctx, w, h, cam, s, p, lay.cones, lay.guides, ref, store.trail);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

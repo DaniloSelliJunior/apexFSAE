@@ -14,6 +14,10 @@ interface Props {
   follow: boolean;
   onFollow: (v: boolean) => void;
   onReset: () => void;
+  pilot: boolean;
+  onPilot: (v: boolean) => void;
+  onExport: () => void;
+  exportMsg: string | null;
 }
 
 const TRACKS: { id: TrackId; label: string }[] = [
@@ -48,7 +52,7 @@ export function PlaybackBar(p: Props) {
           <select
             value={p.slalomSpacing}
             onChange={(e) => p.onSlalomSpacing(Number(e.target.value))}
-            className="rounded border border-slate-700 bg-slate-800 px-2 py-1"
+            className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-100 [color-scheme:dark]"
           >
             <option value={9}>9 m</option>
             <option value={12}>12 m</option>
@@ -88,13 +92,22 @@ export function PlaybackBar(p: Props) {
         Seguir carro
       </label>
 
-      <button
-        className={`${btn} ml-auto cursor-not-allowed opacity-40`}
-        disabled
-        title="Piloto virtual (Pure Pursuit): Etapa 4"
-      >
-        Piloto IA · Etapa 4
-      </button>
+      <div className="ml-auto flex items-center gap-2">
+        {p.exportMsg && <span className="max-w-[320px] truncate text-[11px] text-emerald-400" title={p.exportMsg}>{p.exportMsg}</span>}
+        <button className={btn} onClick={p.onExport} title="Salva a corrida atual em CSV na pasta Downloads">
+          Exportar CSV
+        </button>
+        <button
+          onClick={() => p.onPilot(!p.pilot)}
+          disabled={p.track === 'free'}
+          title={p.track === 'free' ? 'Escolha Skidpad ou Slalom para usar o piloto' : 'Piloto virtual (Pure Pursuit)'}
+          className={`rounded px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-40 ${
+            p.pilot ? 'bg-cyan-600 text-white' : 'border border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-700'
+          }`}
+        >
+          Piloto IA: {p.pilot ? 'ligado' : 'desligado'}
+        </button>
+      </div>
     </div>
   );
 }
