@@ -3,15 +3,13 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::controllers::driver::{Driver, DriverOut, Path, SLALOM_AMP, SLALOM_CONES};
+use crate::controllers::driver::{Driver, DriverOut, Path};
 use crate::vehicle::dynamics::{self, DynState, Inputs, FL, FR, RL, RR};
-use crate::vehicle::params::{VehicleParams, G};
+use crate::vehicle::params::{ManeuverParams, VehicleParams, G};
 use crate::vehicle::tires;
 
 /// Passo de integração fixo [s] (1000 Hz).
 pub const DT: f64 = 0.001;
-/// Velocidade máxima de rotação do volante [graus/s] (braço humano, não um degrau ideal).
-pub const STEER_RATE_LIMIT_DEG_S: f64 = 900.0;
 
 /// Telemetria de uma roda.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -114,22 +112,19 @@ impl Simulator {
         self.driver_out = None;
     }
 
-    /// Escolhe quem dirige: `"manual"`, `"skidpad"` ou `"slalom"`. Devolve a prévia do caminho de
-    /// referência (vazia no manual) para a UI desenhar. Não reposiciona o carro.
-    pub fn set_driver(&mut self, mode: &str, slalom_spacing_m: f64) -> Result<Vec<[f64; 2]>, String> {
+    /// Escolhe quem dirige: `"manual"`, `"skidpad"` ou `"slalom"`, com a geometria das provas.
+    /// Devolve a prévia do caminho de referência (vazia no manual) para a UI desenhar.
+    /// Não reposiciona o carro.
+    pub fn set_driver(&mut self, mode: &str, m: &ManeuverParams) -> Result<Vec<[f64; 2]>, String> {
+        m.validate()?;
         let path = match mode {
             "manual" => {
                 self.driver = None;
                 self.driver_out = None;
                 return Ok(Vec::new());
             }
-            "skidpad" => Path::skidpad(),
-            "slalom" => {
-                if !(3.0..=30.0).contains(&slalom_spacing_m) {
-                    return Err(format!("espaçamento do slalom = {slalom_spacing_m} m fora de [3, 30]"));
-                }
-                Path::slalom(slalom_spacing_m, SLALOM_CONES, SLALOM_AMP)
-            }
+            "skidpad" => Path::skidpad(m.skidpad_radius_m),
+            "slalom" => Path::slalom(m.slalom_spacing_m, m.slalom_cones, m.slalom_amp_m),
             outro => return Err(format!("modo de piloto desconhecido: {outro}")),
         };
         let preview = path.preview(400);
@@ -161,7 +156,7 @@ impl Simulator {
         }
         // Batente e limite de taxa do volante.
         let target = self.steer_cmd.clamp(-self.params.lock_rad(), self.params.lock_rad());
-        let max_d = STEER_RATE_LIMIT_DEG_S.to_radians() * dt;
+        let max_d = self.params.steer_rate_limit_deg_s.to_radians() * dt;
         self.steer_applied += (target - self.steer_applied).clamp(-max_d, max_d);
 
         let u = Inputs { steer_sw: self.steer_applied, v_target: self.v_target };

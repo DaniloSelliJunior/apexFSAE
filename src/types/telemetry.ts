@@ -77,9 +77,88 @@ export interface VehicleParams {
   air_density: number;
   rolling_resistance: number;
   traction_control: boolean;
+  tc_margin: number;
+  steer_rate_limit_deg_s: number;
   power_kw: number;
   brake_bias_front: number;
   speed_kp: number;
+}
+
+/** Geometria das provas (salva junto no arquivo de setup). Espelha `ManeuverParams` no Rust. */
+export interface ManeuverParams {
+  skidpad_radius_m: number;
+  skidpad_width_m: number;
+  slalom_spacing_m: number;
+  slalom_amp_m: number;
+  slalom_cones: number;
+}
+
+export const DEFAULT_MANEUVER: ManeuverParams = {
+  skidpad_radius_m: 9.125,
+  skidpad_width_m: 3,
+  slalom_spacing_m: 9,
+  slalom_amp_m: 1.5,
+  slalom_cones: 8,
+};
+
+/** Arquivo de setup salvo em disco. */
+export interface SetupFile {
+  format: 'apexfsae-setup';
+  version: 1;
+  name: string;
+  saved_at: string;
+  vehicle: VehicleParams;
+  maneuver: ManeuverParams;
+}
+
+// ---- Etapa 5: análise (espelha src-tauri/src/analysis.rs) ----
+
+export interface AnalysisConfig {
+  ramp_speed_kmh: number;
+  ramp_rate_deg_s: number;
+  step_speeds_kmh: number[];
+  step_ay_g: number;
+}
+
+export interface RampPoint {
+  ay_g: number;
+  steering_wheel_deg: number;
+  delta_deg: number;
+  steering_torque_nm: number;
+  body_slip_deg: number;
+  speed_kmh: number;
+}
+
+export interface RampResult {
+  speed_kmh: number;
+  understeer_gradient_deg_g: number;
+  understeer_gradient_sw_deg_g: number;
+  torque_gradient_nm_g: number;
+  body_slip_gradient_deg_g: number;
+  ay_max_g: number;
+  sw_at_ay_max_deg: number;
+  speed_at_ay_max_kmh: number;
+  torque_peak_nm: number;
+  ay_at_torque_peak_g: number;
+  skidpad_time_est_s: number;
+  points: RampPoint[];
+}
+
+export interface StepResult {
+  speed_kmh: number;
+  steering_wheel_deg: number;
+  ay_ss_g: number;
+  yaw_rate_ss_deg_s: number;
+  yaw_gain: number;
+  response_time_s: number;
+  peak_time_s: number;
+  overshoot_pct: number;
+  trace: [number, number][];
+}
+
+export interface AnalysisReport {
+  ramp: RampResult;
+  steps: StepResult[];
 }
 
 /**
@@ -90,7 +169,9 @@ export interface VehicleParams {
  *   reset_simulation({ speedKmh? })
  *   set_running({ running })
  *   get_state()                                    -> VehicleState
- *   set_driver({ mode, slalomSpacingM? })          -> [x, y][]  (prévia do caminho; [] no manual)
+ *   set_driver({ mode, maneuver? })                -> [x, y][]  (prévia do caminho; [] no manual)
+ *   run_analysis({ params, maneuver?, config? })   -> AnalysisReport  (alguns segundos)
+ *   save_setup({ name, content })                  -> caminho do .json salvo em Downloads
  *   get_tire_curves({ fz })                        -> [α°, Fy N][][]  (uma curva por Fz)
  *   export_csv()                                   -> caminho do arquivo salvo em Downloads
  *

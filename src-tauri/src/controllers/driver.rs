@@ -20,12 +20,13 @@
 use crate::vehicle::dynamics::DynState;
 use crate::vehicle::params::VehicleParams;
 
-/// Raio da trajetória do Skidpad [m] (círculo de 18,25 m de diâmetro).
-pub const SKIDPAD_R: f64 = 9.125;
-/// Deslocamento lateral do slalom em relação à linha dos cones [m].
-pub const SLALOM_AMP: f64 = 1.5;
-/// Número de cones do slalom.
-pub const SLALOM_CONES: usize = 8;
+// A geometria das provas vem de `ManeuverParams` (editável na UI e salva no arquivo de setup).
+#[cfg(test)]
+const SKIDPAD_R: f64 = 9.125;
+#[cfg(test)]
+const SLALOM_AMP: f64 = 1.5;
+#[cfg(test)]
+const SLALOM_CONES: usize = 8;
 
 const PATH_STEP: f64 = 0.25;
 /// Pontos à frente do último índice que entram na busca do ponto mais próximo (25 m).
@@ -69,8 +70,8 @@ impl Path {
 
     /// Skidpad pela circunferência esquerda: o carro nasce na origem (ponto mais baixo do círculo
     /// de centro (0, R)) apontando para +x, então a volta é anti-horária.
-    pub fn skidpad() -> Self {
-        Self::circle(0.0, SKIDPAD_R, SKIDPAD_R, true, -std::f64::consts::FRAC_PI_2, 40)
+    pub fn skidpad(r: f64) -> Self {
+        Self::circle(0.0, r, r, true, -std::f64::consts::FRAC_PI_2, 40)
     }
 
     /// Slalom: y(x) = A·cos(πx/s), com rampa de entrada e de saída. Passa à DIREITA do 1º cone
@@ -231,7 +232,7 @@ mod tests {
 
     #[test]
     fn skidpad_comeca_na_origem_e_fica_no_raio_certo() {
-        let p = Path::skidpad();
+        let p = Path::skidpad(SKIDPAD_R);
         let first = p.points()[0];
         assert!(first[0].abs() < 1e-9 && first[1].abs() < 1e-9, "começa em {first:?}");
         for q in p.points().iter().step_by(37) {
@@ -258,7 +259,7 @@ mod tests {
 
     #[test]
     fn preview_limita_a_quantidade_de_pontos() {
-        let p = Path::skidpad();
+        let p = Path::skidpad(SKIDPAD_R);
         assert!(p.preview(300).len() <= 301);
         let q = Path::slalom(9.0, SLALOM_CONES, SLALOM_AMP);
         assert!(q.preview(300).len() <= 301);

@@ -44,8 +44,6 @@ pub const RR: usize = 3;
 
 pub type Vec8 = SVector<f64, 8>;
 
-/// Fração da aderência restante que o controle de tração libera para a força motriz.
-pub const TC_MARGIN: f64 = 0.9;
 
 /// Estado do integrador.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -175,7 +173,7 @@ pub fn evaluate(p: &VehicleParams, s: &DynState, u: &Inputs) -> Eval {
                 let vwy = s.vy + s.r * xs[i];
                 let alpha = tires::slip_angle(cd * vwx + sd * vwy, -sd * vwx + cd * vwy);
                 let u = (tires::fy_pure(&p.tire, fz[i], alpha).abs() / fmax.max(1e-9)).min(1.0);
-                TC_MARGIN * fmax * (1.0 - u * u).sqrt()
+                p.tc_margin * fmax * (1.0 - u * u).sqrt()
             } else {
                 fmax
             }

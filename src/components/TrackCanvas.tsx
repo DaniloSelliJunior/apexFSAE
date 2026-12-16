@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { VehicleParams } from '../types/telemetry';
+import type { ManeuverParams, VehicleParams } from '../types/telemetry';
 import { store } from '../lib/store';
 import { layoutFor, type TrackId } from '../lib/tracks';
 import { drawScene, type Camera } from '../lib/drawScene';
@@ -8,16 +8,16 @@ import type { useSteering } from '../hooks/useSteering';
 interface Props {
   params: VehicleParams | null;
   track: TrackId;
-  slalomSpacing: number;
+  maneuver: ManeuverParams;
   follow: boolean;
   refPath: [number, number][];
   steering: ReturnType<typeof useSteering>;
 }
 
-export function TrackCanvas({ params, track, slalomSpacing, follow, refPath, steering }: Props) {
+export function TrackCanvas({ params, track, maneuver, follow, refPath, steering }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const layout = useMemo(() => layoutFor(track, slalomSpacing), [track, slalomSpacing]);
+  const layout = useMemo(() => layoutFor(track, maneuver), [track, maneuver]);
 
   // Tudo que o laço de desenho lê vai por ref: o laço não pode ser recriado a cada render.
   const live = useRef({ params, layout, follow, refPath });

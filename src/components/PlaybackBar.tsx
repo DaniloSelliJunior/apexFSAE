@@ -50,12 +50,14 @@ export function PlaybackBar(p: Props) {
         <label className="flex items-center gap-2">
           Espaçamento
           <select
-            value={p.slalomSpacing}
-            onChange={(e) => p.onSlalomSpacing(Number(e.target.value))}
+            value={[9, 10, 12].includes(p.slalomSpacing) ? p.slalomSpacing : 'custom'}
+            onChange={(e) => e.target.value !== 'custom' && p.onSlalomSpacing(Number(e.target.value))}
             className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-100 [color-scheme:dark]"
           >
             <option value={9}>9 m</option>
+            <option value={10}>10 m</option>
             <option value={12}>12 m</option>
+            {![9, 10, 12].includes(p.slalomSpacing) && <option value="custom">{p.slalomSpacing} m</option>}
           </select>
         </label>
       )}

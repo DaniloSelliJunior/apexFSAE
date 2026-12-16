@@ -4,6 +4,7 @@
 //! - `desktop` (feature padrão): thread de simulação a 1000 Hz, evento `telemetry-tick` a 60 Hz
 //!   e comandos Tauri para o frontend.
 
+pub mod analysis;
 pub mod controllers;
 pub mod sim;
 pub mod telemetry;
@@ -20,9 +21,10 @@ mod desktop {
 
     use tauri::{AppHandle, Emitter, Manager, State};
 
+    use crate::analysis::{self, AnalysisConfig, Report};
     use crate::sim::{Simulator, VehicleState, DT};
     use crate::telemetry::recorder::Recorder;
-    use crate::vehicle::params::VehicleParams;
+    use crate::vehicle::params::{ManeuverParams, VehicleParams};
     use crate::vehicle::tires;
 
     /// Velocidade inicial/alvo ao abrir e ao resetar [km/h].
@@ -80,15 +82,104 @@ mod desktop {
         g.rec.clear(); // a gravação é sempre da corrida atual
     }
 
-    /// Quem dirige: "manual", "skidpad" ou "slalom" (com espaçamento em metros).
+    /// Quem dirige: "manual", "skidpad" ou "slalom", com a geometria das provas.
     /// Devolve a prévia do caminho de referência como lista de [x, y] (vazia no manual).
     #[tauri::command]
     fn set_driver(
         h: State<'_, SimHandle>,
         mode: String,
-        slalom_spacing_m: Option<f64>,
+        maneuver: Option<ManeuverParams>,
     ) -> Result<Vec<[f64; 2]>, String> {
-        h.lock().sim.set_driver(&mode, slalom_spacing_m.unwrap_or(9.0))
+        h.lock().sim.set_driver(&mode, &maneuver.unwrap_or_default())
+    }
+
+    /// Roda a bateria de análise (rampa ISO 4138 + degraus ISO 7401) num setup qualquer, fora da
+    /// simulação em tempo real (que continua rodando). Leva alguns segundos: roda em thread própria.
+    #[tauri::command]
+    async fn run_analysis(
+        params: VehicleParams,
+        maneuver: Option<ManeuverParams>,
+        config: Option<AnalysisConfig>,
+    ) -> Result<Report, String> {
+        tauri::async_runtime::spawn_blocking(move || {
+            analysis::analyze(&params, &maneuver.unwrap_or_default(), &config.unwrap_or_default())
+        })
+        .await
+        .map_err(|e| format!("A análise falhou: {e}"))?
+    }
+
+    /// Pasta onde os arquivos do usuário são gravados (Downloads, ou a home se não existir).
+    fn user_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+        app.path()
+            .download_dir()
+            .or_else(|_| app.path().home_dir())
+            .map_err(|e| format!("Não achei a pasta Downloads: {e}"))
+    }
+
+    /// Um arquivo de setup encontrado na pasta do usuário.
+    #[derive(serde::Serialize)]
+    struct SetupEntry {
+        /// Nome dado ao salvar (campo `name` do JSON) ou, se faltar, o nome do arquivo.
+        name: String,
+        file: String,
+        saved_at: String,
+    }
+
+    const SETUP_PREFIX: &str = "apexfsae_setup_";
+
+    /// Lista os setups `apexfsae_setup_*.json` da pasta Downloads, do mais recente ao mais antigo.
+    #[tauri::command]
+    fn list_setups(app: AppHandle) -> Result<Vec<SetupEntry>, String> {
+        let dir = user_dir(&app)?;
+        let mut out: Vec<(std::time::SystemTime, SetupEntry)> = Vec::new();
+        let rd = std::fs::read_dir(&dir).map_err(|e| format!("Não consegui ler {}: {e}", dir.display()))?;
+        for ent in rd.flatten() {
+            let file = ent.file_name().to_string_lossy().to_string();
+            if !file.starts_with(SETUP_PREFIX) || !file.ends_with(".json") {
+                continue;
+            }
+            let Ok(txt) = std::fs::read_to_string(ent.path()) else { continue };
+            let v: serde_json::Value = serde_json::from_str(&txt).unwrap_or_default();
+            if v.get("format").and_then(|f| f.as_str()) != Some("apexfsae-setup") {
+                continue;
+            }
+            let get = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let name = Some(get("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| file.clone());
+            let mtime = ent.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            out.push((mtime, SetupEntry { name, file, saved_at: get("saved_at") }));
+        }
+        out.sort_by(|a, b| b.0.cmp(&a.0));
+        Ok(out.into_iter().map(|x| x.1).collect())
+    }
+
+    /// Conteúdo (JSON) de um setup listado por `list_setups`. Só lê arquivos com o prefixo do
+    /// ApexFSAE, direto na pasta do usuário (sem caminhos arbitrários).
+    #[tauri::command]
+    fn load_setup(app: AppHandle, file: String) -> Result<String, String> {
+        if !file.starts_with(SETUP_PREFIX) || !file.ends_with(".json") || file.contains(['/', '\\']) || file.contains("..") {
+            return Err(format!("Arquivo de setup inválido: {file}"));
+        }
+        let path = user_dir(&app)?.join(&file);
+        std::fs::read_to_string(&path).map_err(|e| format!("Não consegui ler {}: {e}", path.display()))
+    }
+
+    /// Salva um setup (JSON montado pelo frontend) como `apexfsae_setup_<nome>.json` em Downloads.
+    #[tauri::command]
+    fn save_setup(app: AppHandle, name: String, content: String) -> Result<String, String> {
+        // Valida antes de gravar: um arquivo de setup tem que poder ser carregado de volta.
+        let v: serde_json::Value = serde_json::from_str(&content).map_err(|e| format!("JSON inválido: {e}"))?;
+        let veh: VehicleParams = serde_json::from_value(v.get("vehicle").cloned().unwrap_or_default())
+            .map_err(|e| format!("Setup inválido: {e}"))?;
+        veh.validate()?;
+        let clean: String = name
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .take(60)
+            .collect();
+        let clean = if clean.trim_matches('_').is_empty() { "setup".to_string() } else { clean };
+        let path = user_dir(&app)?.join(format!("{SETUP_PREFIX}{clean}.json"));
+        std::fs::write(&path, content).map_err(|e| format!("Falha ao salvar {}: {e}", path.display()))?;
+        Ok(path.display().to_string())
     }
 
     /// Curvas Fy×α (α em graus, Fy em N) para cada carga vertical pedida.
@@ -109,11 +200,7 @@ mod desktop {
             }
             g.rec.to_csv()
         };
-        let dir = app
-            .path()
-            .download_dir()
-            .or_else(|_| app.path().home_dir())
-            .map_err(|e| format!("Não achei a pasta Downloads: {e}"))?;
+        let dir = user_dir(&app)?;
         let ts = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -218,7 +305,11 @@ mod desktop {
                 get_state,
                 set_driver,
                 get_tire_curves,
-                export_csv
+                export_csv,
+                run_analysis,
+                save_setup,
+                list_setups,
+                load_setup
             ])
             .run(tauri::generate_context!())
             .expect("erro ao executar o ApexFSAE");

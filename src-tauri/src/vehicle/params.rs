@@ -117,6 +117,10 @@ pub struct VehicleParams {
     /// depois da força lateral que o pneu está fazendo (círculo de atrito). Desligado, o
     /// controle de velocidade aplica o que pedir e pode girar o carro em curva.
     pub traction_control: bool,
+    /// Fração da aderência restante que o controle de tração libera para a força motriz (0..1).
+    pub tc_margin: f64,
+    /// Velocidade máxima com que o piloto gira o volante [graus/s].
+    pub steer_rate_limit_deg_s: f64,
     /// Potência disponível nas rodas [kW].
     pub power_kw: f64,
     /// Fração da força de frenagem no eixo dianteiro (0..1).
@@ -152,6 +156,8 @@ impl Default for VehicleParams {
             air_density: 1.2,
             rolling_resistance: 0.015,
             traction_control: true,
+            tc_margin: 0.9,
+            steer_rate_limit_deg_s: 900.0,
             power_kw: 45.0,
             brake_bias_front: 0.6,
             speed_kp: 2.0,
@@ -233,6 +239,8 @@ impl VehicleParams {
         faixa("power_kw", self.power_kw, 1.0, 300.0)?;
         faixa("brake_bias_front", self.brake_bias_front, 0.0, 1.0)?;
         faixa("speed_kp", self.speed_kp, 0.1, 20.0)?;
+        faixa("tc_margin", self.tc_margin, 0.1, 1.0)?;
+        faixa("steer_rate_limit_deg_s", self.steer_rate_limit_deg_s, 50.0, 5000.0)?;
         let t = &self.tire;
         faixa("tire.fz0_n", t.fz0_n, 200.0, 3000.0)?;
         faixa("tire.mu_peak", t.mu_peak, 0.5, 3.0)?;
@@ -294,5 +302,50 @@ mod tests {
         let p: VehicleParams = serde_json::from_str(r#"{"ackermann_pct": 50.0}"#).unwrap();
         assert_eq!(p.ackermann_pct, 50.0);
         assert_eq!(p.mass_kg, 270.0);
+    }
+}
+
+/// Geometria das provas. Não é carro, mas é salva junto no arquivo de setup para que uma
+/// comparação seja reproduzível.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ManeuverParams {
+    /// Raio da trajetória do Skidpad [m] (linha média entre os círculos de cones).
+    pub skidpad_radius_m: f64,
+    /// Largura da pista do Skidpad [m] (distância entre o círculo interno e o externo de cones).
+    pub skidpad_width_m: f64,
+    /// Espaçamento entre cones do slalom [m].
+    pub slalom_spacing_m: f64,
+    /// Deslocamento lateral da trajetória em relação à linha dos cones [m].
+    pub slalom_amp_m: f64,
+    /// Número de cones do slalom.
+    pub slalom_cones: usize,
+}
+
+impl Default for ManeuverParams {
+    fn default() -> Self {
+        // FSAE: círculos de 15,25 m (interno) e 21,25 m (externo) ⇒ linha média de 18,25 m.
+        Self { skidpad_radius_m: 9.125, skidpad_width_m: 3.0, slalom_spacing_m: 9.0, slalom_amp_m: 1.5, slalom_cones: 8 }
+    }
+}
+
+impl ManeuverParams {
+    pub fn validate(&self) -> Result<(), String> {
+        let faixa = |nome: &str, v: f64, lo: f64, hi: f64| {
+            if v.is_finite() && (lo..=hi).contains(&v) {
+                Ok(())
+            } else {
+                Err(format!("{nome} = {v} fora da faixa [{lo}, {hi}]"))
+            }
+        };
+        faixa("skidpad_radius_m", self.skidpad_radius_m, 3.0, 50.0)?;
+        faixa("skidpad_width_m", self.skidpad_width_m, 1.0, 10.0)?;
+        faixa("slalom_spacing_m", self.slalom_spacing_m, 3.0, 30.0)?;
+        faixa("slalom_amp_m", self.slalom_amp_m, 0.2, 5.0)?;
+        faixa("slalom_cones", self.slalom_cones as f64, 2.0, 40.0)?;
+        if self.slalom_amp_m >= self.slalom_spacing_m / 2.0 {
+            return Err("slalom_amp_m precisa ser menor que metade do espaçamento".into());
+        }
+        Ok(())
     }
 }

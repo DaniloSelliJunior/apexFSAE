@@ -1,9 +1,15 @@
 //! O piloto virtual precisa seguir o caminho de forma repetível: é o que permite comparar dois
 //! setups "exatamente na mesma linha". Rode com `-- --nocapture` para ver os números.
 
-use apex_fsae_lib::controllers::driver::SLALOM_CONES;
 use apex_fsae_lib::sim::{Simulator, DT};
-use apex_fsae_lib::vehicle::params::VehicleParams;
+use apex_fsae_lib::vehicle::params::{ManeuverParams, VehicleParams};
+
+const SLALOM_CONES: usize = 8;
+
+/// Provas padrão com o espaçamento do slalom dado.
+fn mp(spacing: f64) -> ManeuverParams {
+    ManeuverParams { slalom_spacing_m: spacing, ..Default::default() }
+}
 
 struct Run {
     max_abs_ct: f64,
@@ -17,7 +23,7 @@ struct Run {
 /// Roda o piloto por `secs` s e mede o erro lateral depois de `settle` s.
 fn run(p: &VehicleParams, mode: &str, spacing: f64, kmh: f64, secs: f64, settle: f64, cones: &[(f64, f64)]) -> Run {
     let mut sim = Simulator::new(p.clone(), kmh / 3.6);
-    sim.set_driver(mode, spacing).unwrap();
+    sim.set_driver(mode, &mp(spacing)).unwrap();
     sim.set_inputs(0.0, kmh);
     let (mut max_ct, mut sum2, mut n, mut tq, mut max_ay) = (0.0_f64, 0.0, 0usize, 0.0, 0.0_f64);
     let mut min_cone = f64::MAX;
@@ -45,7 +51,7 @@ fn run(p: &VehicleParams, mode: &str, spacing: f64, kmh: f64, secs: f64, settle:
 #[test]
 fn skidpad_a_30_kmh_segue_o_circulo() {
     let p = VehicleParams::default();
-    let r = run(&p, "skidpad", 0.0, 30.0, 30.0, 6.0, &[]);
+    let r = run(&p, "skidpad", 9.0, 30.0, 30.0, 6.0, &[]);
     println!("skidpad 30 km/h: máx|ct|={:.3} m  rms={:.3} m  T̄={:.2} N·m  ay_max={:.2} g", r.max_abs_ct, r.rms_ct, r.mean_torque, r.max_ay_g);
     assert!(r.max_abs_ct < 0.3, "erro máx {:.2} m", r.max_abs_ct);
     // ay em regime permanente = v²/R (cinemática pura, independe do pneu).
@@ -56,7 +62,7 @@ fn skidpad_a_30_kmh_segue_o_circulo() {
 #[test]
 fn skidpad_a_40_kmh_perto_do_limite_ainda_fecha_a_volta() {
     let p = VehicleParams::default();
-    let r = run(&p, "skidpad", 0.0, 40.0, 30.0, 6.0, &[]);
+    let r = run(&p, "skidpad", 9.0, 40.0, 30.0, 6.0, &[]);
     println!("skidpad 40 km/h: máx|ct|={:.3} m  rms={:.3} m  T̄={:.2} N·m  ay_max={:.2} g", r.max_abs_ct, r.rms_ct, r.mean_torque, r.max_ay_g);
     assert!(r.max_abs_ct < 0.8, "erro máx {:.2} m", r.max_abs_ct);
 }
@@ -85,8 +91,8 @@ fn mesmo_caminho_dois_setups_mostram_diferenca_de_subesterco() {
     let base = VehicleParams::default();
     let mut dianteiro = base.clone();
     dianteiro.tlltd_front = 0.65; // mais transferência na frente ⇒ mais subesterço
-    let a = run(&base, "skidpad", 0.0, 40.0, 30.0, 8.0, &[]);
-    let b = run(&dianteiro, "skidpad", 0.0, 40.0, 30.0, 8.0, &[]);
+    let a = run(&base, "skidpad", 9.0, 40.0, 30.0, 8.0, &[]);
+    let b = run(&dianteiro, "skidpad", 9.0, 40.0, 30.0, 8.0, &[]);
     println!("TLLTD 0,52: rms={:.3} m  T̄={:.2} N·m | TLLTD 0,65: rms={:.3} m  T̄={:.2} N·m", a.rms_ct, a.mean_torque, b.rms_ct, b.mean_torque);
     // Mais TLLTD na frente ⇒ mais subesterço ⇒ o carro sai mais da linha com o MESMO piloto.
     assert!(b.rms_ct > a.rms_ct + 0.05, "esperava mais erro com TLLTD 0,65: {:.3} vs {:.3}", b.rms_ct, a.rms_ct);
@@ -95,13 +101,13 @@ fn mesmo_caminho_dois_setups_mostram_diferenca_de_subesterco() {
 #[test]
 fn modo_invalido_e_manual_voltam_a_sem_piloto() {
     let mut sim = Simulator::new(VehicleParams::default(), 8.0);
-    assert!(sim.set_driver("foo", 9.0).is_err());
-    assert!(sim.set_driver("slalom", 1.0).is_err());
-    assert!(!sim.set_driver("skidpad", 0.0).unwrap().is_empty());
+    assert!(sim.set_driver("foo", &mp(9.0)).is_err());
+    assert!(sim.set_driver("slalom", &mp(1.0)).is_err());
+    assert!(!sim.set_driver("skidpad", &mp(9.0)).unwrap().is_empty());
     assert!(sim.snapshot().lookahead.is_none(), "antes do 1º passo ainda não há saída do piloto");
     sim.step(DT);
     assert!(sim.snapshot().driver_active && sim.snapshot().lookahead.is_some());
-    assert!(sim.set_driver("manual", 0.0).unwrap().is_empty());
+    assert!(sim.set_driver("manual", &mp(9.0)).unwrap().is_empty());
     sim.step(DT);
     let s = sim.snapshot();
     assert!(!s.driver_active && s.lookahead.is_none() && s.cross_track_m == 0.0);
@@ -112,7 +118,7 @@ fn modo_invalido_e_manual_voltam_a_sem_piloto() {
 #[test]
 fn torque_no_volante_do_piloto_e_suave() {
     let mut sim = Simulator::new(VehicleParams::default(), 25.0 / 3.6);
-    sim.set_driver("slalom", 9.0).unwrap();
+    sim.set_driver("slalom", &mp(9.0)).unwrap();
     sim.set_inputs(0.0, 25.0);
     let mut tq = Vec::new();
     for i in 0..8000 {

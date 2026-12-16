@@ -8,6 +8,34 @@ Simulador de direção e dinâmica lateral para protótipos Fórmula SAE (4 roda
   coloridos por saturação, Skidpad/Slalom, controle manual por mouse/teclado, sliders de setup em tempo real.
 - **Etapa 4** — piloto automático Pure Pursuit (`controllers/driver.rs`) para Skidpad e Slalom, gráfico Fy × α com
   os pontos de operação das 4 rodas, e exportação da corrida em CSV (`telemetry/recorder.rs`).
+- **Etapa 5** — análise automática e comparação de setups (`analysis.rs`, aba *Análise A × B*), todos os
+  parâmetros editáveis no painel e setups salvos em arquivo.
+
+### Setup: tudo editável, salvo em arquivo
+
+Todo parâmetro do modelo está no painel da esquerda, com slider e caixa para digitar o valor exato (a caixa aceita
+valores fora da faixa do slider; o Rust rejeita o que for fisicamente inválido e o erro aparece no topo do painel).
+Os grupos *Pneu*, *Trem de força e resistências*, *Piloto e controle* e *Provas* ficam recolhidos como avançados.
+
+*Salvar* grava `apexfsae_setup_<nome>.json` em Downloads, com o carro e a geometria das provas. *Carregar* lista os
+setups dessa pasta (para usar o setup de outra pessoa, copie o `.json` para lá). Campos que não existiam quando o
+arquivo foi salvo recebem o valor padrão.
+
+### Análise A × B
+
+Manobras padronizadas, rodadas fora da simulação em tempo real (~2 s por setup):
+
+- **Rampa de esterço a velocidade constante (ISO 4138):** gradiente de subesterço (roda e volante), gradiente de
+  torque no volante, gradiente de deriva do corpo, ay máximo, pico de torque e a ay em que o volante começa a aliviar,
+  e o tempo de volta no Skidpad estimado em regime permanente.
+- **Degrau de esterço (ISO 7401)** em até 6 velocidades, com amplitude que dá ~0,4 g em regime: tempo de resposta
+  (50% do volante → 90% da guinada), tempo de pico, sobressinal e ganho de guinada.
+
+*A* é a referência (o setup atual fixado, ou um setup salvo); *B* é o que está no painel. A tabela mostra B − A e os
+gráficos sobrepõem as curvas (A tracejado). Sem interface: `cargo run --release --no-default-features --example analise`
+dentro de `src-tauri/`.
+
+Os números servem para **comparar** setups. Como valores absolutos, valem as ressalvas de "Antes de confiar nos números".
 
 ### Piloto automático
 
@@ -19,7 +47,7 @@ ignorado enquanto o piloto estiver ativo. O erro lateral com sinal aparece na te
 ### Controle de tração e caster
 
 O controle de velocidade só libera para cada roda traseira a aderência que sobra depois da força lateral
-(`traction_control`, ligado por padrão, com 90% da sobra). Com ele o carro não gira ao pedir velocidade em
+(`traction_control`, ligado por padrão; `tc_margin` = 90% da sobra). Com ele o carro não gira ao pedir velocidade em
 curva, mas também não sustenta velocidade tão perto do limite: na rampa a 40 km/h a aceleração lateral
 máxima cai de 1,33 g para 1,22 g. Para medir o limite lateral puro do setup, desligue.
 
@@ -69,9 +97,13 @@ Windows: WebView2 (já vem no Windows 11).
 | `reset_simulation` | `{ speedKmh? }` | — |
 | `set_running` | `{ running }` | — |
 | `get_state` | — | `VehicleState` |
-| `set_driver` | `{ mode: "manual" \| "skidpad" \| "slalom", slalomSpacingM? }` | trajetória de referência (`[x, y][]`, decimada) ou erro |
+| `set_driver` | `{ mode: "manual" \| "skidpad" \| "slalom", maneuver? }` | trajetória de referência (`[x, y][]`, decimada) ou erro |
 | `get_tire_curves` | `{ fz: number[] }` (até 8 cargas, N) | curvas Fy(α), −25° a +25°, 101 pontos cada |
 | `export_csv` | — | caminho do arquivo gravado |
+| `run_analysis` | `{ params, maneuver?, config? }` | relatório da rampa e dos degraus (assíncrono) |
+| `save_setup` | `{ name, content }` | caminho do `.json` gravado em Downloads |
+| `list_setups` | — | setups `apexfsae_setup_*.json` de Downloads |
+| `load_setup` | `{ file }` | conteúdo JSON de um setup listado |
 
 Evento: `telemetry-tick` → `VehicleState` (tipos em `src/types/telemetry.ts`).
 
