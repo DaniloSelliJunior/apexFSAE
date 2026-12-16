@@ -97,22 +97,51 @@ Resetar a simulação limpa a gravação.
 
 ## Rodar
 
+### 1. Pré-requisitos (uma vez só)
+
+- **Rust:** `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+- **Node.js 20 ou mais novo**
+- **Bibliotecas do sistema:**
+  - Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel`
+    e `sudo dnf group install "c-development"`
+  - Ubuntu/Debian: `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`
+  - Windows: Visual Studio Build Tools com "Desenvolvimento para desktop com C++" e o WebView2 (já vem no Windows 11)
+
+### 2. Rodar em modo de desenvolvimento
+
 ```bash
-# Só a física (não precisa de Tauri nem de libs gráficas)
+git clone https://github.com/DaniloSelliJunior/apexfsae
+cd apexfsae
+npm install
+npm run tauri dev        # a 1ª compilação demora alguns minutos; as seguintes são rápidas
+```
+
+### 3. Gerar o executável e o instalador
+
+```bash
+npm run tauri build
+```
+
+Sai em `src-tauri/target/release/`:
+
+| Sistema | Executável | Instaladores (`bundle/`) |
+|---|---|---|
+| Linux | `apex-fsae` | `.rpm` (Fedora), `.deb` (Ubuntu), `.AppImage` (roda em qualquer distro) |
+| Windows | `apex-fsae.exe` | `.msi` e `-setup.exe` |
+
+Cada sistema gera o próprio instalador: o `.exe`/`.msi` sai de um build feito no Windows. Para só um formato:
+`npm run tauri build -- --bundles rpm` (ou `deb`, `appimage`, `msi`, `nsis`).
+
+### Só a física (sem interface, sem bibliotecas gráficas)
+
+```bash
 cd src-tauri
 cargo test --no-default-features
-cargo test --no-default-features --test validation -- --nocapture   # números da validação
-
-# App completo
-npm install
-npm run tauri dev
+cargo run --release --no-default-features --example analise
 ```
 
 Controles: **arraste ↔** na pista para esterçar (Shift = fino), **A/D** ou setas, **Espaço** centraliza,
 roda do mouse = zoom. A simulação começa pausada: aperte **Iniciar**.
-
-Linux: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev`.
-Windows: WebView2 (já vem no Windows 11).
 
 ## Convenções (valem para todo o projeto)
 
