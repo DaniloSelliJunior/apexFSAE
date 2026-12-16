@@ -25,7 +25,10 @@
 //! ## Limitações assumidas
 //! - Transferência de carga só pela distribuição de rolagem (TLLTD); altura de roll center,
 //!   cambagem, variação de bitola e compliance não entram.
-//! - Sem aerodinâmica de downforce (só arrasto), diferencial travado 50/50 no eixo traseiro.
+//! - Sem aerodinâmica de downforce (só arrasto).
+//! - Diferencial ABERTO: as duas traseiras recebem o mesmo torque, então a força motriz de cada
+//!   uma é limitada pela roda que tem menos aderência (a interna, em curva). Sem dinâmica de
+//!   rotação da roda: Fx é imposto diretamente, sem razão de escorregamento.
 //! - Abaixo de ~2 m/s o modelo de deriva é qualitativo.
 
 use nalgebra::SVector;
@@ -40,6 +43,9 @@ pub const RL: usize = 2;
 pub const RR: usize = 3;
 
 pub type Vec8 = SVector<f64, 8>;
+
+/// Fração da aderência restante que o controle de tração libera para a força motriz.
+pub const TC_MARGIN: f64 = 0.9;
 
 /// Estado do integrador.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -158,7 +164,24 @@ pub fn evaluate(p: &VehicleParams, s: &DynState, u: &Inputs) -> Eval {
         f_cmd = f_cmd.min(p.power_kw * 1000.0 / s.vx.max(2.0)); // limite de potência
     }
     let fx_cmd = if f_cmd >= 0.0 {
-        [0.0, 0.0, f_cmd / 2.0, f_cmd / 2.0] // tração traseira, diferencial travado
+        // Tração traseira, diferencial aberto: torque igual nas duas rodas, então a força de
+        // cada uma é limitada pela roda de menor capacidade.
+        let lim = |i: usize| {
+            let fmax = tires::mu(&p.tire, fz[i]) * fz[i];
+            if p.traction_control {
+                // Aderência que sobra no círculo de atrito depois da força lateral pura atual.
+                let (sd, cd) = deltas[i].sin_cos();
+                let vwx = s.vx - s.r * ys[i];
+                let vwy = s.vy + s.r * xs[i];
+                let alpha = tires::slip_angle(cd * vwx + sd * vwy, -sd * vwx + cd * vwy);
+                let u = (tires::fy_pure(&p.tire, fz[i], alpha).abs() / fmax.max(1e-9)).min(1.0);
+                TC_MARGIN * fmax * (1.0 - u * u).sqrt()
+            } else {
+                fmax
+            }
+        };
+        let f_wheel = (f_cmd / 2.0).min(lim(RL)).min(lim(RR));
+        [0.0, 0.0, f_wheel, f_wheel]
     } else {
         let (ff, fr) = (f_cmd * p.brake_bias_front, f_cmd * (1.0 - p.brake_bias_front));
         [ff / 2.0, ff / 2.0, fr / 2.0, fr / 2.0]

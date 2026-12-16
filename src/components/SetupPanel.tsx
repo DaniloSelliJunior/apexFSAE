@@ -21,7 +21,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { path: 'steering_ratio', label: 'Steering ratio', unit: ':1', min: 3, max: 9, step: 0.1, decimals: 1 },
       { path: 'ackermann_pct', label: 'Ackermann', unit: '%', min: -50, max: 150, step: 5 },
       { path: 'caster_deg', label: 'Caster', unit: '°', min: 0, max: 10, step: 0.5, decimals: 1 },
-      { path: 'mechanical_trail_mm', label: 'Trail mecânico', unit: 'mm', min: 0, max: 50, step: 1 },
+      { path: 'caster_offset_mm', label: 'Offset do cubo (caster offset)', unit: 'mm', min: -10, max: 40, step: 1 },
       { path: 'scrub_radius_mm', label: 'Scrub radius', unit: 'mm', min: -20, max: 50, step: 1 },
     ],
   },
@@ -75,8 +75,9 @@ export function SetupPanel({ params, onChange, onRestore, error }: Props) {
   if (!params) {
     return <div className="p-4 text-sm text-slate-500">Carregando setup…</div>;
   }
-  const casterTrail = params.tire.radius_mm * Math.tan((params.caster_deg * Math.PI) / 180);
-  const trailMismatch = Math.abs(casterTrail - params.mechanical_trail_mm) > 1.5;
+  // Mesmo cálculo de VehicleParams::trail_mech() no Rust: t = R·tan(caster) − offset/cos(caster).
+  const casterRad = (params.caster_deg * Math.PI) / 180;
+  const mechTrail = params.tire.radius_mm * Math.tan(casterRad) - params.caster_offset_mm / Math.cos(casterRad);
 
   return (
     <div className="flex h-full flex-col">
@@ -120,11 +121,27 @@ export function SetupPanel({ params, onChange, onRestore, error }: Props) {
                 );
               })}
             </div>
-            {g.title === 'Direção' && trailMismatch && (
-              <p className="mt-2 text-[11px] leading-4 text-amber-400/90">
-                Caster de {params.caster_deg.toFixed(1)}° implica trail de ~{casterTrail.toFixed(0)} mm, mas o
-                trail mecânico está em {params.mechanical_trail_mm} mm. O cálculo usa o trail mecânico.
+            {g.title === 'Direção' && (
+              <p className="mt-2 text-[11px] leading-4 text-slate-400">
+                Trail mecânico resultante: <span className="text-slate-200">{mechTrail.toFixed(1)} mm</span>{' '}
+                (raio do pneu × tan caster − offset).
               </p>
+            )}
+            {g.title === 'Suspensão' && (
+              <label className="mt-3 flex items-start gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={params.traction_control}
+                  onChange={(e) => onChange({ ...params, traction_control: e.target.checked })}
+                  className="mt-0.5 accent-sky-500"
+                />
+                <span>
+                  Controle de tração
+                  <span className="block text-[11px] leading-4 text-slate-500">
+                    Desligado, pedir velocidade em curva pode girar o carro (diferencial aberto).
+                  </span>
+                </span>
+              </label>
             )}
           </section>
         ))}

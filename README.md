@@ -16,6 +16,16 @@ O carro é projetado no segmento mais próximo da trajetória e o alvo é interp
 contínuo (sem degraus no torque do volante). Ligue em *Piloto IA* (indisponível no modo Livre); o volante manual é
 ignorado enquanto o piloto estiver ativo. O erro lateral com sinal aparece na telemetria e no CSV.
 
+### Controle de tração e caster
+
+O controle de velocidade só libera para cada roda traseira a aderência que sobra depois da força lateral
+(`traction_control`, ligado por padrão, com 90% da sobra). Com ele o carro não gira ao pedir velocidade em
+curva, mas também não sustenta velocidade tão perto do limite: na rampa a 40 km/h a aceleração lateral
+máxima cai de 1,33 g para 1,22 g. Para medir o limite lateral puro do setup, desligue.
+
+O trail mecânico não é mais um parâmetro solto: sai do caster e do offset do cubo,
+`t = R·tan(caster) − offset/cos(caster)`.
+
 ### CSV
 
 `Exportar CSV` grava `apexfsae_<epoch>.csv` na pasta Downloads (ou na home, se não existir). Separador vírgula, ponto
@@ -59,8 +69,8 @@ Windows: WebView2 (já vem no Windows 11).
 | `reset_simulation` | `{ speedKmh? }` | — |
 | `set_running` | `{ running }` | — |
 | `get_state` | — | `VehicleState` |
-| `set_driver` | `{ mode: "off" \| "skidpad" \| "slalom", slalomSpacingM? }` | trajetória de referência (`[x, y][]`, decimada) ou erro |
-| `get_tire_curves` | `{ fz: number[] }` (até 8 cargas, N) | curvas Fy(α), 0–25°, 101 pontos cada |
+| `set_driver` | `{ mode: "manual" \| "skidpad" \| "slalom", slalomSpacingM? }` | trajetória de referência (`[x, y][]`, decimada) ou erro |
+| `get_tire_curves` | `{ fz: number[] }` (até 8 cargas, N) | curvas Fy(α), −25° a +25°, 101 pontos cada |
 | `export_csv` | — | caminho do arquivo gravado |
 
 Evento: `telemetry-tick` → `VehicleState` (tipos em `src/types/telemetry.ts`).
@@ -68,7 +78,9 @@ Evento: `telemetry-tick` → `VehicleState` (tipos em `src/types/telemetry.ts`).
 ## O que NÃO está modelado
 
 - Altura de roll center, cambagem, compliance, KPI/jacking, atrito da cremalheira.
-- Downforce (só arrasto); diferencial travado 50/50.
+- Downforce (só arrasto).
+- Diferencial: só ABERTO (torque igual nas duas traseiras; a roda interna limita a tração). Travado ou
+  autoblocante exige dinâmica de rotação das rodas, que ainda não existe.
 - Abaixo de ~2 m/s o ângulo de deriva é qualitativo.
 
 ## Antes de confiar nos números

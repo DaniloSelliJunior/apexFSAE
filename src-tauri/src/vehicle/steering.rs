@@ -222,7 +222,7 @@ mod tests {
         q.ackermann_pct = 0.0;
         let w = FrontWheelLoad { fx: 0.0, fy: 1000.0, pneumatic_trail: 0.020 };
         let t = driver_torque(&q, 30f64.to_radians(), &w, &w);
-        let esperado = 2.0 * (0.018 + 0.020) * 1000.0 / q.steering_ratio;
+        let esperado = 2.0 * (q.trail_mech() + 0.020) * 1000.0 / q.steering_ratio;
         assert!((t - esperado).abs() < 1e-6, "{t} vs {esperado}");
         assert!(t > 0.0, "esterço à esquerda com Fy>0 ⇒ o piloto segura no mesmo sentido");
     }

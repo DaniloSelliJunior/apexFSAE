@@ -68,7 +68,7 @@ export interface VehicleParams {
   steering_ratio: number;
   ackermann_pct: number;
   caster_deg: number;
-  mechanical_trail_mm: number;
+  caster_offset_mm: number;
   scrub_radius_mm: number;
   tlltd_front: number;
   load_transfer_tau_s: number;
@@ -76,6 +76,7 @@ export interface VehicleParams {
   drag_cda_m2: number;
   air_density: number;
   rolling_resistance: number;
+  traction_control: boolean;
   power_kw: number;
   brake_bias_front: number;
   speed_kp: number;

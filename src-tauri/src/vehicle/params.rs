@@ -88,10 +88,12 @@ pub struct VehicleParams {
     pub steering_ratio: f64,
     /// Ackermann [%]: 100 = ideal, 0 = paralelo, negativo = anti-Ackermann.
     pub ackermann_pct: f64,
-    /// Ângulo de caster [graus].
+    /// Ângulo de caster [graus]. Junto com `caster_offset_mm` define o trail mecânico.
     pub caster_deg: f64,
-    /// Trail mecânico [mm] (≈ raio·tan(caster)); é este valor que entra no cálculo.
-    pub mechanical_trail_mm: f64,
+    /// Offset do cubo (caster offset) [mm]: distância, perpendicular ao eixo do pino mestre, do
+    /// centro da roda à frente desse eixo. Positivo REDUZ o trail. Trail mecânico no solo:
+    ///   t_mec = R·tan(caster) − offset/cos(caster)
+    pub caster_offset_mm: f64,
     /// Scrub radius [mm] (positivo: contato do pneu fora do eixo do pino mestre).
     pub scrub_radius_mm: f64,
 
@@ -111,6 +113,10 @@ pub struct VehicleParams {
     pub air_density: f64,
     /// Coeficiente de resistência ao rolamento.
     pub rolling_resistance: f64,
+    /// Controle de tração: limita a força motriz de cada roda traseira à aderência que SOBRA
+    /// depois da força lateral que o pneu está fazendo (círculo de atrito). Desligado, o
+    /// controle de velocidade aplica o que pedir e pode girar o carro em curva.
+    pub traction_control: bool,
     /// Potência disponível nas rodas [kW].
     pub power_kw: f64,
     /// Fração da força de frenagem no eixo dianteiro (0..1).
@@ -134,7 +140,7 @@ impl Default for VehicleParams {
             steering_ratio: 5.0,
             ackermann_pct: 80.0,
             caster_deg: 4.5,
-            mechanical_trail_mm: 18.0,
+            caster_offset_mm: 0.0,
             scrub_radius_mm: 15.0,
 
             tlltd_front: 0.52,
@@ -145,6 +151,7 @@ impl Default for VehicleParams {
             drag_cda_m2: 1.1,
             air_density: 1.2,
             rolling_resistance: 0.015,
+            traction_control: true,
             power_kw: 45.0,
             brake_bias_front: 0.6,
             speed_kp: 2.0,
@@ -181,17 +188,13 @@ impl VehicleParams {
     pub fn lock_rad(&self) -> f64 {
         self.steering_lock_deg.to_radians()
     }
+    /// Trail mecânico no solo [m], derivado do caster e do offset do cubo.
     pub fn trail_mech(&self) -> f64 {
-        self.mechanical_trail_mm * 1e-3
+        let c = self.caster_deg.to_radians();
+        (self.tire.radius_mm * c.tan() - self.caster_offset_mm / c.cos()) * 1e-3
     }
     pub fn scrub(&self) -> f64 {
         self.scrub_radius_mm * 1e-3
-    }
-
-    /// Trail mecânico implícito no caster: R·tan(caster) [mm]. Útil para o painel manter
-    /// `caster_deg` e `mechanical_trail_mm` coerentes.
-    pub fn caster_trail_mm(&self) -> f64 {
-        self.tire.radius_mm * self.caster_deg.to_radians().tan()
     }
 
     /// Rejeita setups fisicamente absurdos antes de chegarem ao integrador.
@@ -214,7 +217,13 @@ impl VehicleParams {
         faixa("steering_ratio", self.steering_ratio, 1.0, 30.0)?;
         faixa("ackermann_pct", self.ackermann_pct, -100.0, 200.0)?;
         faixa("caster_deg", self.caster_deg, 0.0, 15.0)?;
-        faixa("mechanical_trail_mm", self.mechanical_trail_mm, 0.0, 80.0)?;
+        faixa("caster_offset_mm", self.caster_offset_mm, -30.0, 60.0)?;
+        if !(-0.02..=0.08).contains(&self.trail_mech()) {
+            return Err(format!(
+                "trail mecânico resultante = {:.1} mm fora de [−20, 80] (caster/offset incoerentes)",
+                self.trail_mech() * 1e3
+            ));
+        }
         faixa("scrub_radius_mm", self.scrub_radius_mm, -60.0, 100.0)?;
         faixa("tlltd_front", self.tlltd_front, 0.0, 1.0)?;
         faixa("load_transfer_tau_s", self.load_transfer_tau_s, 0.005, 0.5)?;
@@ -258,13 +267,16 @@ mod tests {
     }
 
     #[test]
-    fn trail_mecanico_default_coerente_com_caster() {
-        let p = VehicleParams::default();
-        assert!(
-            (p.caster_trail_mm() - p.mechanical_trail_mm).abs() < 0.5,
-            "R·tan(caster) = {:.2} mm",
-            p.caster_trail_mm()
-        );
+    fn trail_mecanico_vem_do_caster_e_do_offset() {
+        let mut p = VehicleParams::default();
+        // 228,6·tan(4,5°) = 17,99 mm
+        assert!((p.trail_mech() * 1e3 - 17.99).abs() < 0.05, "{}", p.trail_mech() * 1e3);
+        let t0 = p.trail_mech();
+        p.caster_deg = 7.0;
+        assert!(p.trail_mech() > t0, "mais caster ⇒ mais trail");
+        p.caster_offset_mm = 10.0;
+        let esperado = 228.6 * 7f64.to_radians().tan() - 10.0 / 7f64.to_radians().cos();
+        assert!((p.trail_mech() * 1e3 - esperado).abs() < 1e-9);
     }
 
     #[test]
