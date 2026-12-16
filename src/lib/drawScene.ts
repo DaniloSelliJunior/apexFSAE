@@ -3,6 +3,7 @@
 // vem com translate/scale. Espessuras de linha são divididas pela escala para ficarem em pixels.
 import type { VehicleParams, VehicleState } from '../types/telemetry';
 import type { Cone, Guide } from './tracks';
+import { palette } from './theme';
 
 export interface Camera {
   x: number;
@@ -11,11 +12,6 @@ export interface Camera {
   scale: number;
 }
 
-const CONE_COLORS: Record<Cone['color'], string> = {
-  blue: '#3b82f6',
-  yellow: '#facc15',
-  orange: '#fb923c',
-};
 
 const DEG = Math.PI / 180;
 /** Escala dos vetores de força: metros desenhados por newton. */
@@ -26,7 +22,7 @@ const VEL_M_PER_MS = 0.22;
 /** Verde (livre) → amarelo → vermelho (no pico da curva Fy×α ou além). */
 export function saturationColor(sat: number): string {
   const t = Math.min(Math.max(sat, 0), 1);
-  return `hsl(${Math.round(130 * (1 - t))} 85% 55%)`;
+  return `hsl(${Math.round(130 * (1 - t))} 85% ${palette().satLightness}%)`;
 }
 
 function arrow(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, head: number) {
@@ -55,7 +51,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Came
   const halfH = h / 2 / cam.scale;
   const step = cam.scale >= 10 ? 5 : 10;
   ctx.lineWidth = px;
-  ctx.strokeStyle = '#121a23';
+  ctx.strokeStyle = palette().grid;
   ctx.beginPath();
   for (let x = Math.floor((cam.x - halfW) / step) * step; x <= cam.x + halfW; x += step) {
     ctx.moveTo(x, cam.y - halfH);
@@ -67,7 +63,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Came
   }
   ctx.stroke();
   // eixos do mundo
-  ctx.strokeStyle = '#1d2a37';
+  ctx.strokeStyle = palette().gridStrong;
   ctx.beginPath();
   ctx.moveTo(cam.x - halfW, 0);
   ctx.lineTo(cam.x + halfW, 0);
@@ -105,15 +101,15 @@ function drawCar(ctx: CanvasRenderingContext2D, s: VehicleState, p: VehicleParam
   ctx.lineTo(a + 0.45, -0.17);
   ctx.lineTo(a + 0.6, -0.1);
   ctx.closePath();
-  ctx.fillStyle = '#1b2633';
+  ctx.fillStyle = palette().car;
   ctx.fill();
   ctx.lineWidth = 1.5 * px;
-  ctx.strokeStyle = '#51657a';
+  ctx.strokeStyle = palette().carEdge;
   ctx.stroke();
 
   // eixos
   ctx.lineWidth = 2 * px;
-  ctx.strokeStyle = '#32424f';
+  ctx.strokeStyle = palette().axle;
   ctx.beginPath();
   ctx.moveTo(a, ys[0]);
   ctx.lineTo(a, ys[1]);
@@ -128,7 +124,7 @@ function drawCar(ctx: CanvasRenderingContext2D, s: VehicleState, p: VehicleParam
     ctx.save();
     ctx.translate(xs[i], ys[i]);
     ctx.rotate(w.delta_deg * DEG);
-    ctx.fillStyle = '#0c131b';
+    ctx.fillStyle = palette().tire;
     ctx.strokeStyle = col;
     ctx.lineWidth = 2.5 * px;
     ctx.beginPath();
@@ -144,11 +140,11 @@ function drawCar(ctx: CanvasRenderingContext2D, s: VehicleState, p: VehicleParam
   }
 
   // CG e velocidade
-  ctx.fillStyle = '#e2e8f0';
+  ctx.fillStyle = palette().cg;
   ctx.beginPath();
   ctx.arc(0, 0, 4 * px, 0, 2 * Math.PI);
   ctx.fill();
-  ctx.strokeStyle = '#e2e8f0';
+  ctx.strokeStyle = palette().cg;
   ctx.lineWidth = 2 * px;
   arrow(ctx, 0, 0, s.vx * VEL_M_PER_MS, s.vy * VEL_M_PER_MS, 9 * px);
 
@@ -159,7 +155,7 @@ function drawSteeringGauge(ctx: CanvasRenderingContext2D, s: VehicleState, cx: n
   const r = 34;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.strokeStyle = '#51657a';
+  ctx.strokeStyle = palette().carEdge;
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, 2 * Math.PI);
@@ -173,14 +169,14 @@ function drawSteeringGauge(ctx: CanvasRenderingContext2D, s: VehicleState, cx: n
   ctx.moveTo(0, 0);
   ctx.lineTo(0, r);
   ctx.stroke();
-  ctx.fillStyle = '#facc15';
+  ctx.fillStyle = palette().primary;
   ctx.fillRect(-3, -r - 3, 6, 9); // marca das 12 horas
   ctx.restore();
-  ctx.fillStyle = '#cfe3f2';
+  ctx.fillStyle = palette().text;
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
   ctx.textAlign = 'left';
   ctx.fillText(`${s.steering_wheel_deg.toFixed(0)}°`, cx + r + 14, cy - 4);
-  ctx.fillStyle = '#8fb3cf';
+  ctx.fillStyle = palette().axisText;
   ctx.fillText(`${s.steering_torque_nm.toFixed(1)} N·m`, cx + r + 14, cy + 12);
 }
 
@@ -189,7 +185,7 @@ function drawLegend(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Ca
   const x1 = w - 24;
   const x0 = x1 - 5 * cam.scale;
   const y = h - 28;
-  ctx.strokeStyle = '#8fb3cf';
+  ctx.strokeStyle = palette().axisText;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(x0, y);
@@ -199,7 +195,7 @@ function drawLegend(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Ca
   ctx.moveTo(x1, y - 4);
   ctx.lineTo(x1, y + 4);
   ctx.stroke();
-  ctx.fillStyle = '#8fb3cf';
+  ctx.fillStyle = palette().axisText;
   ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
   ctx.textAlign = 'right';
   ctx.fillText('5 m', x1, y - 8);
@@ -211,7 +207,7 @@ function drawLegend(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Ca
   for (let i = 0; i <= 10; i++) g.addColorStop(i / 10, saturationColor(i / 10));
   ctx.fillStyle = g;
   ctx.fillRect(gx, gy, gw, 6);
-  ctx.fillStyle = '#8fb3cf';
+  ctx.fillStyle = palette().axisText;
   ctx.textAlign = 'left';
   ctx.fillText('α/α_pico  0', gx, gy - 6);
   ctx.textAlign = 'right';
@@ -230,7 +226,7 @@ export function drawScene(
   refPath: [number, number][],
   trail: [number, number][],
 ) {
-  ctx.fillStyle = '#0a0e13';
+  ctx.fillStyle = palette().bg;
   ctx.fillRect(0, 0, w, h);
 
   ctx.save();
@@ -244,7 +240,7 @@ export function drawScene(
   // linha ideal (tracejada)
   ctx.setLineDash([8 * px, 8 * px]);
   ctx.lineWidth = 1.5 * px;
-  ctx.strokeStyle = '#2f4a3f';
+  ctx.strokeStyle = palette().guide;
   for (const g of guides) {
     ctx.beginPath();
     ctx.arc(g.cx, g.cy, g.r, 0, 2 * Math.PI);
@@ -256,7 +252,7 @@ export function drawScene(
   if (refPath.length > 1) {
     ctx.setLineDash([6 * px, 6 * px]);
     ctx.lineWidth = 2 * px;
-    ctx.strokeStyle = 'rgba(34,211,238,0.55)';
+    ctx.strokeStyle = palette().refPath;
     ctx.beginPath();
     ctx.moveTo(refPath[0][0], refPath[0][1]);
     for (let i = 1; i < refPath.length; i++) ctx.lineTo(refPath[i][0], refPath[i][1]);
@@ -267,7 +263,7 @@ export function drawScene(
   // rastro
   if (trail.length > 1) {
     ctx.lineWidth = 2 * px;
-    ctx.strokeStyle = 'rgba(125,211,252,0.45)';
+    ctx.strokeStyle = palette().trail;
     ctx.beginPath();
     ctx.moveTo(trail[0][0], trail[0][1]);
     for (let i = 1; i < trail.length; i++) ctx.lineTo(trail[i][0], trail[i][1]);
@@ -276,8 +272,8 @@ export function drawScene(
 
   // cones
   for (const c of cones) {
-    ctx.fillStyle = CONE_COLORS[c.color];
-    ctx.strokeStyle = '#0a0e13';
+    ctx.fillStyle = palette().cones[c.color];
+    ctx.strokeStyle = palette().bg;
     ctx.lineWidth = 1 * px;
     ctx.beginPath();
     ctx.arc(c.x, c.y, Math.max(0.16, 3.5 * px), 0, 2 * Math.PI);
@@ -289,13 +285,13 @@ export function drawScene(
 
   // ponto de lookahead do Pure Pursuit
   if (s && s.lookahead) {
-    ctx.strokeStyle = 'rgba(34,211,238,0.5)';
+    ctx.strokeStyle = palette().refPath;
     ctx.lineWidth = 1 * px;
     ctx.beginPath();
     ctx.moveTo(s.x, s.y);
     ctx.lineTo(s.lookahead[0], s.lookahead[1]);
     ctx.stroke();
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = palette().refPath;
     ctx.beginPath();
     ctx.arc(s.lookahead[0], s.lookahead[1], 5 * px, 0, 2 * Math.PI);
     ctx.fill();

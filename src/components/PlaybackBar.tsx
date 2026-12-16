@@ -31,7 +31,7 @@ const btn =
 
 export function PlaybackBar(p: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-800 bg-[#0d131a] px-4 py-2.5 text-xs text-slate-300">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-800 bg-[var(--surface)] px-4 py-2.5 text-xs text-slate-300">
       <div className="flex items-center gap-1">
         {TRACKS.map((t) => (
           <button
@@ -52,7 +52,7 @@ export function PlaybackBar(p: Props) {
           <select
             value={[9, 10, 12].includes(p.slalomSpacing) ? p.slalomSpacing : 'custom'}
             onChange={(e) => e.target.value !== 'custom' && p.onSlalomSpacing(Number(e.target.value))}
-            className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-100 [color-scheme:dark]"
+            className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-slate-100 "
           >
             <option value={9}>9 m</option>
             <option value={10}>10 m</option>

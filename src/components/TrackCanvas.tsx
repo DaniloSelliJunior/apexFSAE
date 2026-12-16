@@ -80,7 +80,7 @@ export function TrackCanvas({ params, track, maneuver, follow, refPath, steering
       {...steering.bind}
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      <div className="pointer-events-none absolute left-3 top-3 rounded bg-black/40 px-2 py-1 text-[11px] leading-5 text-slate-400">
+      <div className="pointer-events-none absolute left-3 top-3 rounded border border-slate-800 bg-slate-900/85 px-2 py-1 text-[11px] leading-5 text-slate-400">
         arraste ↔ para esterçar · <kbd>Shift</kbd> fino · <kbd>A</kbd>/<kbd>D</kbd> · <kbd>Espaço</kbd> centraliza · roda do mouse = zoom
       </div>
     </div>

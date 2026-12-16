@@ -1,3 +1,4 @@
+import { palette } from '../lib/theme';
 import { useEffect, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
@@ -10,8 +11,12 @@ interface SeriesDef {
   color: string;
 }
 
-function LiveChart(props: { title: string; unit: string; series: SeriesDef[]; data: (h: History) => number[][] }) {
-  const { title, unit, series, data } = props;
+/**
+ * `minSpan`: faixa mínima do eixo y. Sem ela, em regime constante o autoescala amplia um ruído
+ * de 0,1% até ocupar o gráfico inteiro e parece uma oscilação de verdade.
+ */
+function LiveChart(props: { title: string; unit: string; series: SeriesDef[]; data: (h: History) => number[][]; minSpan: number }) {
+  const { title, unit, series, data, minSpan } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -19,9 +24,9 @@ function LiveChart(props: { title: string; unit: string; series: SeriesDef[]; da
   useEffect(() => {
     const wrap = wrapRef.current!;
     const axis = {
-      stroke: '#6b7f93',
-      grid: { stroke: '#16202b', width: 1 },
-      ticks: { stroke: '#16202b', width: 1 },
+      stroke: palette().axisText,
+      grid: { stroke: palette().grid, width: 1 },
+      ticks: { stroke: palette().grid, width: 1 },
       font: '10px ui-monospace, Menlo, Consolas, monospace',
     };
     const u = new uPlot(
@@ -31,7 +36,17 @@ function LiveChart(props: { title: string; unit: string; series: SeriesDef[]; da
         legend: { show: false },
         cursor: { show: false },
         select: { show: false, left: 0, top: 0, width: 0, height: 0 },
-        scales: { x: { time: false } },
+        scales: {
+          x: { time: false },
+          y: {
+            range: (_u, lo, hi) => {
+              if (!Number.isFinite(lo) || !Number.isFinite(hi)) return [-minSpan / 2, minSpan / 2];
+              const pad = Math.max(0, minSpan - (hi - lo)) / 2;
+              const m = (hi - lo + 2 * pad) * 0.06;
+              return [lo - pad - m, hi + pad + m];
+            },
+          },
+        },
         axes: [
           { ...axis, size: 28, values: (_u, vals) => vals.map((v) => v.toFixed(0)) },
           { ...axis, size: 46 },
@@ -126,29 +141,33 @@ export function TelemetryDeck() {
       <LiveChart
         title="Torque no volante"
         unit="N·m"
-        series={[{ label: 'torque', color: '#facc15' }]}
+        series={[{ label: 'torque', color: palette().series.torque }]}
         data={(h) => [h.t, h.torque]}
+        minSpan={4}
       />
       <LiveChart
         title="Aceleração lateral"
         unit="g"
-        series={[{ label: 'ay', color: '#38bdf8' }]}
+        series={[{ label: 'ay', color: palette().series.ay }]}
         data={(h) => [h.t, h.ay]}
+        minSpan={0.4}
       />
       <LiveChart
         title="Taxa de guinada"
         unit="°/s"
-        series={[{ label: 'r', color: '#a78bfa' }]}
+        series={[{ label: 'r', color: palette().series.r }]}
         data={(h) => [h.t, h.yawRate]}
+        minSpan={20}
       />
       <LiveChart
         title="Deriva média por eixo"
         unit="°"
         series={[
-          { label: 'dianteiro', color: '#f87171' },
-          { label: 'traseiro', color: '#4ade80' },
+          { label: 'dianteiro', color: palette().series.front },
+          { label: 'traseiro', color: palette().series.rear },
         ]}
         data={(h) => [h.t, h.alphaF, h.alphaR]}
+        minSpan={2}
       />
       <TireChart />
     </div>

@@ -1,22 +1,65 @@
 @import "tailwindcss";
 
+/* Identidade Fórmula Route (ver src/lib/theme.ts, que escreve estas variáveis em runtime).
+   Os tons de slate/sky do Tailwind passam a apontar para os papéis do tema, então as classes
+   existentes (text-slate-400, bg-sky-600, ...) funcionam nos temas escuro e claro. */
+:root {
+  --bg: #0c0e11;
+  --surface: #151920;
+  --surface2: #1c212a;
+  --border: #2c3340;
+  --line: #222833;
+  --primary: #e4002b;
+  --primary-d: #9e001e;
+  --accent-text: #ff5a6e;
+  --on-primary: #ffffff;
+  --text: #f2f4f7;
+  --text2: #d3d8e0;
+  --muted: #9aa4b4;
+  --faint: #6e7889;
+  --ok: #34d17e;
+  --warn: #f5a524;
+  --err: #ff6b6b;
+}
+
+@theme {
+  --color-slate-100: var(--text);
+  --color-slate-200: var(--text);
+  --color-slate-300: var(--text2);
+  --color-slate-400: var(--muted);
+  --color-slate-500: var(--muted);
+  --color-slate-600: var(--faint);
+  --color-slate-700: var(--border);
+  --color-slate-800: var(--line);
+  --color-slate-900: var(--surface2);
+  --color-sky-400: var(--accent-text);
+  --color-sky-500: var(--primary);
+  --color-sky-600: var(--primary);
+  --color-cyan-600: var(--primary);
+  --color-red-300: var(--err);
+  --color-red-900: var(--err);
+  --color-red-950: color-mix(in srgb, var(--err) 30%, transparent);
+  --color-emerald-400: var(--ok);
+}
+
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #0a0e13;
+  background: var(--bg);
+  color: var(--text);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 kbd {
-  border: 1px solid #334155;
+  border: 1px solid var(--border);
   border-radius: 3px;
   padding: 0 4px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 10px;
-  color: #cbd5e1;
+  color: var(--text2);
 }
 
 /* uPlot: fundo transparente para herdar o painel */

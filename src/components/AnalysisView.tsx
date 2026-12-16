@@ -3,12 +3,10 @@
 import { useMemo, useState } from 'react';
 import type { AnalysisConfig, AnalysisReport, ManeuverParams, VehicleParams } from '../types/telemetry';
 import { api } from '../lib/api';
+import { palette } from '../lib/theme';
 import { SetupPicker } from './SetupPicker';
 import { XYChart, type Series } from './XYChart';
 
-const COLOR_A = '#f59e0b';
-const COLOR_B = '#38bdf8';
-const STEP_COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#f472b6', '#fbbf24', '#fb7185'];
 
 interface Ref {
   name: string;
@@ -58,6 +56,7 @@ const field =
 const btn = 'rounded border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-40';
 
 export function AnalysisView({ params, maneuver }: Props) {
+  const { a: COLOR_A, b: COLOR_B, steps: STEP_COLORS } = palette();
   const [cfg, setCfg] = useState<AnalysisConfig>({ ramp_speed_kmh: 40, ramp_rate_deg_s: 4, step_speeds_kmh: [30, 50, 70], step_ay_g: 0.4 });
   const [speedsText, setSpeedsText] = useState('30, 50, 70');
   const [ref, setRef] = useState<Ref | null>(null);
@@ -114,7 +113,7 @@ export function AnalysisView({ params, maneuver }: Props) {
   addRamp(repB, 'B', COLOR_B, false);
 
   return (
-    <div className="h-full overflow-y-auto bg-[#0a0e13] p-4 text-xs text-slate-300">
+    <div className="h-full overflow-y-auto bg-[var(--bg)] p-4 text-xs text-slate-300">
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3">
         <label className="flex flex-col gap-1">
           <span className="text-slate-500">Rampa (velocidade)</span>
@@ -145,7 +144,7 @@ export function AnalysisView({ params, maneuver }: Props) {
         </button>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-[#0d131a] px-3 py-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded border border-slate-800 bg-[var(--surface)] px-3 py-2">
         <span className="font-semibold" style={{ color: COLOR_A }}>
           A (referência):
         </span>

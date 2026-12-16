@@ -9,6 +9,7 @@ import { TrackCanvas } from './components/TrackCanvas';
 import { TelemetryDeck } from './components/TelemetryDeck';
 import { PlaybackBar } from './components/PlaybackBar';
 import { AnalysisView } from './components/AnalysisView';
+import { THEME_CHOICES, applyTheme, loadChoice, resolveTheme, saveChoice, type ThemeChoice } from './lib/theme';
 
 const DEFAULT_SPEED_KMH = 30;
 
@@ -22,6 +23,26 @@ export default function App() {
   const [maneuver, setManeuver] = useState<ManeuverParams>(DEFAULT_MANEUVER);
   const [view, setView] = useState<'track' | 'analysis'>('track');
   const [fileMsg, setFileMsg] = useState<string | null>(null);
+  const [themeChoice, setThemeChoice] = useState<ThemeChoice>(loadChoice);
+  const [themeName, setThemeName] = useState(() => {
+    const n = resolveTheme(loadChoice());
+    applyTheme(n);
+    return n;
+  });
+
+  // Tema: aplica a escolha e, em "Sistema", acompanha a troca de claro/escuro do sistema.
+  useEffect(() => {
+    saveChoice(themeChoice);
+    const update = () => {
+      const n = resolveTheme(themeChoice);
+      applyTheme(n);
+      setThemeName(n);
+    };
+    update();
+    const mq = window.matchMedia?.('(prefers-color-scheme: light)');
+    mq?.addEventListener('change', update);
+    return () => mq?.removeEventListener('change', update);
+  }, [themeChoice]);
   const [targetSpeed, setTargetSpeed] = useState(DEFAULT_SPEED_KMH);
   const [running, setRunning] = useState(false);
   const [autoCenter, setAutoCenter] = useState(true);
@@ -154,8 +175,8 @@ export default function App() {
   };
 
   return (
-    <div className="grid h-screen grid-cols-[300px_minmax(0,1fr)_400px] bg-[#0a0e13] text-slate-200">
-      <aside className="min-h-0 border-r border-slate-800 bg-[#0d131a]">
+    <div key={themeName} className="grid h-screen grid-cols-[300px_minmax(0,1fr)_400px] bg-[var(--bg)] text-slate-200">
+      <aside className="min-h-0 border-r border-slate-800 bg-[var(--surface)]">
         <SetupPanel
           params={params}
           maneuver={maneuver}
@@ -170,8 +191,11 @@ export default function App() {
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-col">
-        <header className="flex items-center gap-3 border-b border-slate-800 bg-[#0d131a] px-4 py-2.5">
-          <h1 className="text-sm font-bold tracking-[0.2em] text-sky-400">APEX FSAE</h1>
+        <header className="flex items-center gap-3 border-b border-slate-800 bg-[var(--surface)] px-4 py-2.5">
+          <img src="/logo.png" alt="Fórmula Route" className="h-7 w-auto" />
+          <h1 className="text-sm font-bold tracking-[0.2em] text-slate-100">
+            APEX <span className="text-sky-400">FSAE</span>
+          </h1>
           <span className="text-xs text-slate-500">simulador de direção e dinâmica lateral</span>
           <nav className="ml-auto flex gap-1">
             {(
@@ -189,6 +213,20 @@ export default function App() {
               </button>
             ))}
           </nav>
+          <label className="flex items-center gap-1.5 text-xs text-slate-500">
+            Tema
+            <select
+              value={themeChoice}
+              onChange={(e) => setThemeChoice(e.target.value as ThemeChoice)}
+              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs text-slate-200"
+            >
+              {Object.entries(THEME_CHOICES).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
         </header>
         {fatal && <div className="border-b border-red-900/50 bg-red-950/40 px-4 py-2 text-xs text-red-300">{fatal}</div>}
         {view === 'analysis' ? (
@@ -233,7 +271,7 @@ export default function App() {
         )}
       </main>
 
-      <aside className="min-h-0 border-l border-slate-800 bg-[#0d131a]">
+      <aside className="min-h-0 border-l border-slate-800 bg-[var(--surface)]">
         <TelemetryDeck />
       </aside>
     </div>

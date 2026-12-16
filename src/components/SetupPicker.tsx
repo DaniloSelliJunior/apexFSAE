@@ -57,7 +57,7 @@ export function SetupPicker({ label, className, onPick, onError, align = 'left' 
       </button>
       {open && (
         <div
-          className={`absolute top-full z-20 mt-1 max-h-80 w-72 overflow-y-auto rounded border border-slate-700 bg-[#111821] py-1 shadow-lg ${
+          className={`absolute top-full z-20 mt-1 max-h-80 w-72 overflow-y-auto rounded border border-slate-700 bg-[var(--surface)] py-1 shadow-lg ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

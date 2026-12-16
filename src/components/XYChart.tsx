@@ -1,5 +1,6 @@
 // Gráfico XY simples em canvas (séries com x próprios, o que o uPlot não faz bem).
 import { useEffect, useRef } from 'react';
+import { palette } from '../lib/theme';
 
 export interface Series {
   label: string;
@@ -51,7 +52,7 @@ export function XYChart({ title, xLabel, yLabel, series, height = 220, yInclude 
 
       const all = series.flatMap((s) => s.points).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
       if (all.length === 0) {
-        ctx.fillStyle = '#475569';
+        ctx.fillStyle = palette().faint;
         ctx.font = '12px ui-sans-serif, system-ui';
         ctx.textAlign = 'center';
         ctx.fillText('Rode a análise para ver as curvas', w / 2, height / 2);
@@ -74,26 +75,26 @@ export function XYChart({ title, xLabel, yLabel, series, height = 220, yInclude 
       const xs = niceStep(x1 - x0);
       ctx.textAlign = 'center';
       for (let x = Math.ceil(x0 / xs) * xs; x <= x1 + 1e-9; x += xs) {
-        ctx.strokeStyle = '#16202b';
+        ctx.strokeStyle = palette().grid;
         ctx.beginPath();
         ctx.moveTo(X(x), M.t);
         ctx.lineTo(X(x), M.t + ph);
         ctx.stroke();
-        ctx.fillStyle = '#6b7f93';
+        ctx.fillStyle = palette().axisText;
         ctx.fillText(fmt(x, xs), X(x), M.t + ph + 13);
       }
       const ys = niceStep(y1 - y0);
       ctx.textAlign = 'right';
       for (let y = Math.ceil(y0 / ys) * ys; y <= y1 + 1e-9; y += ys) {
-        ctx.strokeStyle = Math.abs(y) < ys * 1e-6 ? '#2a3b4b' : '#16202b';
+        ctx.strokeStyle = Math.abs(y) < ys * 1e-6 ? palette().gridStrong : palette().grid;
         ctx.beginPath();
         ctx.moveTo(M.l, Y(y));
         ctx.lineTo(M.l + pw, Y(y));
         ctx.stroke();
-        ctx.fillStyle = '#6b7f93';
+        ctx.fillStyle = palette().axisText;
         ctx.fillText(fmt(y, ys), M.l - 5, Y(y) + 3);
       }
-      ctx.fillStyle = '#8193a6';
+      ctx.fillStyle = palette().muted;
       ctx.textAlign = 'center';
       ctx.fillText(xLabel, M.l + pw / 2, height - 4);
       ctx.save();
@@ -123,7 +124,7 @@ export function XYChart({ title, xLabel, yLabel, series, height = 220, yInclude 
   }, [series, height, xLabel, yLabel, yInclude]);
 
   return (
-    <div className="rounded border border-slate-800 bg-[#0d131a] p-3">
+    <div className="rounded border border-slate-800 bg-[var(--surface)] p-3">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-semibold uppercase tracking-wider text-slate-400">{title}</span>
         <span className="flex flex-wrap gap-3">
