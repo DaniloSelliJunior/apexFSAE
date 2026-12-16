@@ -132,6 +132,20 @@ Sai em `src-tauri/target/release/`:
 Cada sistema gera o próprio instalador: o `.exe`/`.msi` sai de um build feito no Windows. Para só um formato:
 `npm run tauri build -- --bundles rpm` (ou `deb`, `appimage`, `msi`, `nsis`).
 
+### Instaladores automáticos (GitHub Actions)
+
+Sem precisar de um PC Windows: suba a versão em `src-tauri/tauri.conf.json` e crie uma tag.
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+O workflow **Release** compila no Windows e no Linux do GitHub (~15 min) e cria uma release em **rascunho** com
+`.exe`, `.msi`, `.rpm`, `.deb` e `.AppImage`. Confira em *Releases* e clique em *Publish release* para liberar o
+download à equipe. Também dá para rodar à mão em *Actions → Release → Run workflow*. O workflow **Testes** roda os
+testes da física e o build do frontend a cada push.
+
 ### Só a física (sem interface, sem bibliotecas gráficas)
 
 ```bash
