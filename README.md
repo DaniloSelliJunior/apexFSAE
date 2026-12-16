@@ -1,9 +1,11 @@
-# ApexFSAE — Etapas 1 e 2
+# ApexFSAE
 
 Simulador de direção e dinâmica lateral para protótipos Fórmula SAE (4 rodas, 3 GDL com transferência de carga).
 
-**Etapa 1** — núcleo de física em Rust: `params.rs`, `steering.rs`, `tires.rs`.
-**Etapa 2** — `dynamics.rs` (RK4, 1000 Hz), `sim.rs` e a ponte Tauri v2 em `lib.rs` (evento `telemetry-tick` a 60 Hz).
+- **Etapa 1** — núcleo de física em Rust: `params.rs`, `steering.rs`, `tires.rs`.
+- **Etapa 2** — `dynamics.rs` (RK4, 1000 Hz), `sim.rs` e a ponte Tauri v2 em `lib.rs` (evento `telemetry-tick` a 60 Hz).
+- **Etapa 3** — bancada visual (React + TypeScript + Tailwind + uPlot): carro de 4 rodas com vetores de força
+  coloridos por saturação, Skidpad/Slalom, controle manual por mouse/teclado, sliders de setup em tempo real.
 
 ## Rodar
 
@@ -13,10 +15,13 @@ cd src-tauri
 cargo test --no-default-features
 cargo test --no-default-features --test validation -- --nocapture   # números da validação
 
-# App completo (smoke test em smoke/index.html)
-cargo install tauri-cli --version "^2"
-cargo tauri dev
+# App completo
+npm install
+npm run tauri dev
 ```
+
+Controles: **arraste ↔** na pista para esterçar (Shift = fino), **A/D** ou setas, **Espaço** centraliza,
+roda do mouse = zoom. A simulação começa pausada: aperte **Iniciar**.
 
 Linux: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev`.
 Windows: WebView2 (já vem no Windows 11).
@@ -49,6 +54,7 @@ Evento: `telemetry-tick` → `VehicleState` (tipos em `src/types/telemetry.ts`).
 
 ## Antes de confiar nos números
 
+As posições dos cones do Skidpad são aproximadas (espaçamento ~3 m): confira o regulamento vigente.
 Os parâmetros de Pacejka (`TireParams::default`) são **ordens de grandeza** para um Hoosier 18x7.5-10,
 não dados medidos. Correlacione com o TTC antes de tirar conclusões de setup. Os ícones em
 `src-tauri/icons/` são provisórios (`cargo tauri icon <png>` gera o conjunto completo).
