@@ -1,6 +1,6 @@
 [package]
 name = "apex-fsae"
-version = "0.1.0"
+version = "0.2.0"
 description = "ApexFSAE - simulador de direção e dinâmica lateral para protótipos Fórmula SAE"
 edition = "2021"
 
