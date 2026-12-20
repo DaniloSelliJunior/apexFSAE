@@ -120,7 +120,7 @@ const GROUPS: Group[] = [
     title: 'Piloto e controle',
     advanced: true,
     fields: [
-      { path: 'traction_control', label: 'Controle de tração', bool: true, hint: 'Desligado, pedir velocidade em curva pode girar o carro.' },
+      { path: 'traction_control', label: 'Controle de tração', bool: true, hint: 'Desligado por padrão. Ligado, corta tração para o carro não rodar ao acelerar em curva.' },
       { path: 'tc_margin', label: 'Margem do controle de tração', unit: '%', min: 50, max: 100, step: 1, scale: 100 },
       { path: 'speed_kp', label: 'Ganho do controle de velocidade', unit: '1/s', min: 0.2, max: 8, step: 0.1, decimals: 1 },
       { path: 'steer_rate_limit_deg_s', label: 'Velocidade máx. do volante', unit: '°/s', min: 100, max: 2000, step: 50 },

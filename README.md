@@ -75,15 +75,15 @@ Os números servem para **comparar** setups. Como valores absolutos, valem as re
 
 Pure Pursuit a partir do eixo traseiro: `δ = atan2(2·L·sin α, L_d)`, com `L_d = clamp(1,5 + 0,25·vx, 2,5, 12)` m.
 O carro é projetado no segmento mais próximo da trajetória e o alvo é interpolado entre vértices, então o comando é
-contínuo (sem degraus no torque do volante). Ligue em *Piloto IA* (indisponível no modo Livre); o volante manual é
+contínuo (sem degraus no torque do volante). Ligado por padrão (*Piloto automático*) (indisponível no modo Livre); o volante manual é
 ignorado enquanto o piloto estiver ativo. O erro lateral com sinal aparece na telemetria e no CSV.
 
 ### Controle de tração e caster
 
 O controle de velocidade só libera para cada roda traseira a aderência que sobra depois da força lateral
-(`traction_control`, ligado por padrão; `tc_margin` = 90% da sobra). Com ele o carro não gira ao pedir velocidade em
-curva, mas também não sustenta velocidade tão perto do limite: na rampa a 40 km/h a aceleração lateral
-máxima cai de 1,33 g para 1,22 g. Para medir o limite lateral puro do setup, desligue.
+(`traction_control`, **desligado por padrão**; `tc_margin` = 90% da sobra). Ligado, o carro não gira ao pedir
+velocidade em curva, mas também não sustenta velocidade tão perto do limite: na rampa a 40 km/h a aceleração
+lateral máxima cai de 1,33 g para 1,22 g. Desligado (padrão), subir a velocidade-alvo no meio da curva pode rodar o carro.
 
 O trail mecânico não é mais um parâmetro solto: sai do caster e do offset do cubo,
 `t = R·tan(caster) − offset/cos(caster)`.

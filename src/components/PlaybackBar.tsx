@@ -102,12 +102,12 @@ export function PlaybackBar(p: Props) {
         <button
           onClick={() => p.onPilot(!p.pilot)}
           disabled={p.track === 'free'}
-          title={p.track === 'free' ? 'Escolha Skidpad ou Slalom para usar o piloto' : 'Piloto virtual (Pure Pursuit)'}
+          title={p.track === 'free' ? 'Escolha Skidpad ou Slalom para usar o piloto' : 'Piloto automático (Pure Pursuit): segue a linha da prova sozinho'}
           className={`rounded px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-40 ${
             p.pilot ? 'bg-cyan-600 text-white' : 'border border-slate-700 bg-slate-800/70 text-slate-200 hover:bg-slate-700'
           }`}
         >
-          Piloto IA: {p.pilot ? 'ligado' : 'desligado'}
+          Piloto automático: {p.pilot ? 'ligado' : 'desligado'}
         </button>
       </div>
     </div>

@@ -47,7 +47,8 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [autoCenter, setAutoCenter] = useState(true);
   const [follow, setFollow] = useState(true);
-  const [pilot, setPilot] = useState(false);
+  // Piloto automático ligado por padrão: dirigir pelo teclado é difícil e o objetivo é comparar setups.
+  const [pilot, setPilot] = useState(true);
   const [refPath, setRefPath] = useState<[number, number][]>([]);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
 

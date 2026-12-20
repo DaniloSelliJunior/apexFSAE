@@ -128,9 +128,9 @@ pub struct VehicleParams {
     pub air_density: f64,
     /// Coeficiente de resistência ao rolamento.
     pub rolling_resistance: f64,
-    /// Controle de tração: limita a força motriz de cada roda traseira à aderência que SOBRA
-    /// depois da força lateral que o pneu está fazendo (círculo de atrito). Desligado, o
-    /// controle de velocidade aplica o que pedir e pode girar o carro em curva.
+    /// Controle de tração (desligado por padrão): limita a força motriz de cada roda traseira à
+    /// aderência que SOBRA depois da força lateral (círculo de atrito). Desligado, o controle de
+    /// velocidade aplica o que pedir: subir a velocidade-alvo no meio da curva pode girar o carro.
     pub traction_control: bool,
     /// Fração da aderência restante que o controle de tração libera para a força motriz (0..1).
     pub tc_margin: f64,
@@ -177,7 +177,7 @@ impl Default for VehicleParams {
             drag_cda_m2: 1.1,
             air_density: 1.2,
             rolling_resistance: 0.015,
-            traction_control: true,
+            traction_control: false,
             tc_margin: 0.9,
             steer_rate_limit_deg_s: 900.0,
             power_kw: 45.0,
