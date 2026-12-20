@@ -46,7 +46,12 @@ ao solo e arfagem não entram.
 
 Todo parâmetro do modelo está no painel da esquerda, com slider e caixa para digitar o valor exato (a caixa aceita
 valores fora da faixa do slider; o Rust rejeita o que for fisicamente inválido e o erro aparece no topo do painel).
-Os grupos *Pneu*, *Trem de força e resistências*, *Piloto e controle* e *Provas* ficam recolhidos como avançados.
+No topo ficam Direção, Suspensão, Massa e geometria e o liga/desliga da asa. *Avançado* (pneu, trem de força,
+provas) e *Ajustes do simulador* (controle de tração, ganho do piloto, velocidade do volante, atraso da
+transferência de carga — parâmetros do modelo, não do carro) ficam recolhidos. Os valores de fábrica são números
+padrão típicos de FSAE: troque pelos do carro.
+
+O app guarda o setup em uso e o restaura ao abrir. *Padrão* volta tudo aos valores de fábrica.
 
 *Salvar* grava `apexfsae_setup_<nome>.json` em Downloads, com o carro e a geometria das provas. *Carregar* lista os
 setups dessa pasta (para usar o setup de outra pessoa, copie o `.json` para lá). Campos que não existiam quando o

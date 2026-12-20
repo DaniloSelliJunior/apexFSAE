@@ -19,8 +19,8 @@ interface NumField {
   scale?: number;
   decimals?: number;
   hint?: string;
-  /** Campo só vale quando este booleano do setup está ligado (fica travado caso contrário). */
-  enabledBy?: string;
+  /** Campo só aparece quando este booleano do setup está ligado. */
+  showWhen?: string;
 }
 interface BoolField {
   path: string;
@@ -33,14 +33,15 @@ type Field = NumField | BoolField;
 interface Group {
   title: string;
   fields: Field[];
-  /** Grupos avançados começam recolhidos. */
-  advanced?: boolean;
+  /** main: sempre visível; advanced: dentro de "Avançado"; sim: dentro de "Ajustes do simulador". */
+  section: 'main' | 'advanced' | 'sim';
   note?: string;
 }
 
 const GROUPS: Group[] = [
   {
     title: 'Direção',
+    section: 'main',
     fields: [
       { path: 'steering_lock_deg', label: 'Curso do volante (cada lado)', unit: '°', min: 60, max: 270, step: 5 },
       { path: 'steering_ratio', label: 'Steering ratio', unit: ':1', min: 3, max: 9, step: 0.1, decimals: 1 },
@@ -62,39 +63,97 @@ const GROUPS: Group[] = [
     ],
   },
   {
-    title: 'Aerodinâmica',
-    note: 'Opcional: deixe desligado enquanto o carro não tiver asa.',
+    title: 'Suspensão',
+    section: 'main',
     fields: [
-      { path: 'aero_enabled', label: 'Carro com asa', bool: true },
-      { path: 'aero_cla_m2', label: 'CL·A (downforce)', unit: 'm²', min: 0, max: 6, step: 0.1, decimals: 2, enabledBy: 'aero_enabled' },
-      { path: 'aero_cop_front', label: 'Centro de pressão (dianteiro)', unit: '%', min: 20, max: 80, step: 1, scale: 100, enabledBy: 'aero_enabled' },
-      { path: 'aero_cda_m2', label: 'CdA com asa', unit: 'm²', min: 0.5, max: 3, step: 0.05, decimals: 2, enabledBy: 'aero_enabled' },
+      {
+        path: 'tlltd_front',
+        label: 'TLLTD dianteiro',
+        unit: '%',
+        min: 30,
+        max: 70,
+        step: 1,
+        scale: 100,
+        hint: 'Fração da transferência de carga lateral no eixo dianteiro (molas, barras, centros de rolagem).',
+      },
     ],
   },
   {
-    title: 'Suspensão',
-    fields: [{ path: 'tlltd_front', label: 'TLLTD dianteiro', unit: '%', min: 30, max: 70, step: 1, scale: 100 }],
-  },
-  {
     title: 'Massa e geometria',
+    section: 'main',
     fields: [
       { path: 'mass_kg', label: 'Massa com piloto', unit: 'kg', min: 180, max: 400, step: 1 },
       { path: 'front_weight_dist', label: 'Peso na frente', unit: '%', min: 40, max: 60, step: 0.5, scale: 100, decimals: 1 },
       { path: 'cg_height_mm', label: 'Altura do CG', unit: 'mm', min: 180, max: 400, step: 5 },
-      { path: 'wheelbase_mm', label: 'Entre-eixos', unit: 'mm', min: 1500, max: 1800, step: 5, hint: 'Regulamento FSAE: mínimo 1525 mm.' },
+      {
+        path: 'wheelbase_mm',
+        label: 'Entre-eixos',
+        unit: 'mm',
+        min: 1500,
+        max: 1800,
+        step: 5,
+        hint: 'Regulamento FSAE: mínimo 1525 mm.',
+      },
       { path: 'track_front_mm', label: 'Bitola dianteira', unit: 'mm', min: 1050, max: 1350, step: 5 },
       { path: 'track_rear_mm', label: 'Bitola traseira', unit: 'mm', min: 1000, max: 1350, step: 5 },
       { path: 'yaw_inertia_kgm2', label: 'Inércia em guinada Iz', unit: 'kg·m²', min: 60, max: 200, step: 1 },
     ],
   },
   {
+    title: 'Aerodinâmica',
+    section: 'main',
+    note: 'Opcional: ligue quando o carro tiver asa.',
+    fields: [
+      { path: 'aero_enabled', label: 'Carro com asa', bool: true },
+      {
+        path: 'aero_cla_m2',
+        label: 'CL·A (downforce)',
+        unit: 'm²',
+        min: 0,
+        max: 6,
+        step: 0.1,
+        decimals: 2,
+        showWhen: 'aero_enabled',
+      },
+      {
+        path: 'aero_cop_front',
+        label: 'Centro de pressão (dianteiro)',
+        unit: '%',
+        min: 20,
+        max: 80,
+        step: 1,
+        scale: 100,
+        showWhen: 'aero_enabled',
+      },
+      {
+        path: 'aero_cda_m2',
+        label: 'CdA com asa',
+        unit: 'm²',
+        min: 0.5,
+        max: 3,
+        step: 0.05,
+        decimals: 2,
+        showWhen: 'aero_enabled',
+      },
+    ],
+  },
+  {
     title: 'Pneu (Magic Formula)',
-    advanced: true,
+    section: 'advanced',
     note: 'Ordens de grandeza para um Hoosier 18×7,5-10. Substitua pelos coeficientes ajustados com o TTC.',
     fields: [
       { path: 'tire.mu_peak', label: 'μ de pico (em Fz0)', unit: '', min: 0.8, max: 2.8, step: 0.01, decimals: 2 },
       { path: 'tire.fz0_n', label: 'Carga nominal Fz0', unit: 'N', min: 300, max: 1500, step: 10 },
-      { path: 'tire.mu_load_slope', label: 'dμ/dFz (sensibilidade à carga)', unit: '×10⁻⁴/N', min: -6, max: 0, step: 0.1, scale: 1e4, decimals: 1 },
+      {
+        path: 'tire.mu_load_slope',
+        label: 'dμ/dFz (sensibilidade à carga)',
+        unit: '×10⁻⁴/N',
+        min: -6,
+        max: 0,
+        step: 0.1,
+        scale: 1e4,
+        decimals: 1,
+      },
       { path: 'tire.cs_c1', label: 'Rigidez de curvatura c1', unit: '', min: 10, max: 80, step: 0.5, decimals: 1 },
       { path: 'tire.cs_c2', label: 'Rigidez de curvatura c2', unit: '', min: 0.5, max: 5, step: 0.05, decimals: 2 },
       { path: 'tire.shape_c', label: 'Fator de forma C', unit: '', min: 1.05, max: 2.5, step: 0.01, decimals: 2 },
@@ -106,32 +165,62 @@ const GROUPS: Group[] = [
   },
   {
     title: 'Trem de força e resistências',
-    advanced: true,
+    section: 'advanced',
     note: 'Tração traseira, diferencial aberto (fixos no modelo atual).',
     fields: [
       { path: 'power_kw', label: 'Potência nas rodas', unit: 'kW', min: 5, max: 120, step: 1 },
       { path: 'brake_bias_front', label: 'Balanço de freio (dianteiro)', unit: '%', min: 40, max: 80, step: 1, scale: 100 },
       { path: 'drag_cda_m2', label: 'Área × coef. de arrasto (CdA)', unit: 'm²', min: 0.3, max: 2.5, step: 0.05, decimals: 2 },
-      { path: 'air_density', label: 'Densidade do ar', unit: 'kg/m³', min: 0.9, max: 1.3, step: 0.01, decimals: 2 },
+      {
+        path: 'air_density',
+        label: 'Densidade do ar',
+        unit: 'kg/m³',
+        min: 0.9,
+        max: 1.3,
+        step: 0.01,
+        decimals: 2,
+      },
       { path: 'rolling_resistance', label: 'Resistência ao rolamento', unit: '', min: 0, max: 0.05, step: 0.001, decimals: 3 },
     ],
   },
   {
-    title: 'Piloto e controle',
-    advanced: true,
+    title: 'Ajustes do simulador',
+    section: 'sim',
+    note: 'Não são números do carro: controlam o piloto virtual e o modelo numérico.',
     fields: [
-      { path: 'traction_control', label: 'Controle de tração', bool: true, hint: 'Desligado por padrão. Ligado, corta tração para o carro não rodar ao acelerar em curva.' },
+      {
+        path: 'traction_control',
+        label: 'Controle de tração',
+        bool: true,
+        hint: 'Desligado por padrão. Ligado, corta tração para o carro não rodar ao acelerar em curva.',
+      },
       { path: 'tc_margin', label: 'Margem do controle de tração', unit: '%', min: 50, max: 100, step: 1, scale: 100 },
       { path: 'speed_kp', label: 'Ganho do controle de velocidade', unit: '1/s', min: 0.2, max: 8, step: 0.1, decimals: 1 },
       { path: 'steer_rate_limit_deg_s', label: 'Velocidade máx. do volante', unit: '°/s', min: 100, max: 2000, step: 50 },
-      { path: 'load_transfer_tau_s', label: 'Atraso da transferência de carga', unit: 'ms', min: 5, max: 150, step: 1, scale: 1000 },
+      {
+        path: 'load_transfer_tau_s',
+        label: 'Atraso da transferência de carga',
+        unit: 'ms',
+        min: 5,
+        max: 150,
+        step: 1,
+        scale: 1000,
+      },
     ],
   },
   {
     title: 'Provas',
-    advanced: true,
+    section: 'advanced',
     fields: [
-      { path: 'm.skidpad_radius_m', label: 'Raio da trajetória do Skidpad', unit: 'm', min: 5, max: 20, step: 0.025, decimals: 3 },
+      {
+        path: 'm.skidpad_radius_m',
+        label: 'Raio da trajetória do Skidpad',
+        unit: 'm',
+        min: 5,
+        max: 20,
+        step: 0.025,
+        decimals: 3,
+      },
       { path: 'm.skidpad_width_m', label: 'Largura da pista do Skidpad', unit: 'm', min: 1.5, max: 6, step: 0.25, decimals: 2 },
       { path: 'm.slalom_spacing_m', label: 'Espaçamento do slalom', unit: 'm', min: 5, max: 20, step: 0.5, decimals: 1 },
       { path: 'm.slalom_amp_m', label: 'Desvio lateral do slalom', unit: 'm', min: 0.5, max: 3, step: 0.1, decimals: 1 },
@@ -232,17 +321,17 @@ export function SetupPanel(p: Props) {
         </label>
       );
     }
-    const disabled = f.enabledBy ? !getPath(root, f.enabledBy) : false;
+    if (f.showWhen && !getPath(root, f.showWhen)) return null;
     const scale = f.scale ?? 1;
     const decimals = f.decimals ?? 0;
     const shown = (getPath(root, f.path) as number) * scale;
     const integer = f.path === 'm.slalom_cones';
     const commit = (v: number) => set(f.path, integer ? Math.round(v) : v / scale);
     return (
-      <fieldset key={f.path} disabled={disabled} className={disabled ? 'opacity-40' : undefined}>
+      <div key={f.path}>
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="text-slate-400">{f.label}</span>
-          <span className="flex items-center gap-1">
+          <span className="flex shrink-0 items-center gap-1">
             <NumberBox value={shown} decimals={decimals} onCommit={commit} />
             <span className="w-9 text-[11px] text-slate-500">{f.unit}</span>
           </span>
@@ -257,9 +346,34 @@ export function SetupPanel(p: Props) {
           className="mt-1 w-full accent-sky-500"
         />
         {f.hint && <p className="text-[11px] leading-4 text-slate-500">{f.hint}</p>}
-      </fieldset>
+      </div>
     );
   };
+
+  const heading = 'text-[11px] font-semibold uppercase tracking-widest text-sky-400/80';
+  const renderGroup = (g: Group) => (
+    <section key={g.title} className="mt-4">
+      <h3 className={`mb-2 ${heading}`}>{g.title}</h3>
+      {g.note && <p className="mb-2 text-[11px] leading-4 text-slate-500">{g.note}</p>}
+      <div className="space-y-3">{g.fields.map(renderField)}</div>
+      {g.title === 'Direção' && (
+        <p className="mt-2 text-[11px] leading-4 text-slate-400">
+          Trail mecânico resultante: <span className="text-slate-200">{mechTrail.toFixed(1)} mm</span> (raio do pneu × tan caster
+          − offset).
+        </p>
+      )}
+    </section>
+  );
+  const collapsible = (title: string, hint: string, groups: Group[]) => (
+    <details className="group mt-5 border-t border-slate-800 pt-3">
+      <summary className="cursor-pointer select-none list-none text-xs font-semibold text-slate-300">
+        <span className="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>
+        {title}
+        <span className="ml-1.5 font-normal text-slate-500">{hint}</span>
+      </summary>
+      {groups.map(renderGroup)}
+    </details>
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -280,7 +394,7 @@ export function SetupPanel(p: Props) {
               }}
               onError={setLoadErr}
             />
-            <button className={smallBtn} onClick={p.onRestore}>
+            <button className={smallBtn} onClick={p.onRestore} title="Volta todos os valores ao padrão">
               Padrão
             </button>
           </div>
@@ -306,41 +420,24 @@ export function SetupPanel(p: Props) {
             </button>
           </form>
         )}
-        {p.fileMsg && <p className="mt-2 break-all text-[11px] text-emerald-400">{p.fileMsg}</p>}
-        {loadErr && <p className="mt-2 text-[11px] text-red-300">{loadErr}</p>}
+        <p className="mt-2 text-[11px] leading-4 text-slate-500">O setup fica salvo ao fechar o app.</p>
+        {p.fileMsg && <p className="mt-1 break-all text-[11px] text-emerald-400">{p.fileMsg}</p>}
+        {loadErr && <p className="mt-1 text-[11px] text-red-300">{loadErr}</p>}
       </div>
       {p.error && <div className="border-b border-red-900/50 bg-red-950/40 px-4 py-2 text-xs text-red-300">{p.error}</div>}
 
       <div className="flex-1 overflow-y-auto px-4 pb-6">
-        {GROUPS.map((g) => {
-          const body = (
-            <>
-              {g.note && <p className="mb-2 text-[11px] leading-4 text-slate-500">{g.note}</p>}
-              <div className="space-y-3">{g.fields.map(renderField)}</div>
-              {g.title === 'Direção' && (
-                <p className="mt-2 text-[11px] leading-4 text-slate-400">
-                  Trail mecânico resultante: <span className="text-slate-200">{mechTrail.toFixed(1)} mm</span> (raio do pneu × tan
-                  caster − offset).
-                </p>
-              )}
-            </>
-          );
-          const heading = 'text-[11px] font-semibold uppercase tracking-widest text-sky-400/80';
-          return g.advanced ? (
-            <details key={g.title} className="group mt-4">
-              <summary className={`${heading} cursor-pointer select-none list-none`}>
-                <span className="mr-1 inline-block transition-transform group-open:rotate-90">›</span>
-                {g.title} <span className="font-normal normal-case tracking-normal text-slate-600">avançado</span>
-              </summary>
-              <div className="mt-2">{body}</div>
-            </details>
-          ) : (
-            <section key={g.title} className="mt-4">
-              <h3 className={`mb-2 ${heading}`}>{g.title}</h3>
-              {body}
-            </section>
-          );
-        })}
+        {GROUPS.filter((g) => g.section === 'main').map(renderGroup)}
+        {collapsible(
+          'Avançado',
+          'pneu, trem de força, provas',
+          GROUPS.filter((g) => g.section === 'advanced'),
+        )}
+        {collapsible(
+          'Ajustes do simulador',
+          'não são do carro',
+          GROUPS.filter((g) => g.section === 'sim'),
+        )}
       </div>
     </div>
   );

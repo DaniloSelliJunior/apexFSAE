@@ -13,6 +13,24 @@ import { THEME_CHOICES, applyTheme, loadChoice, resolveTheme, saveChoice, type T
 
 const DEFAULT_SPEED_KMH = 30;
 
+/** Último setup em uso, restaurado ao abrir o app. */
+const LAST_SETUP_KEY = 'apexfsae.setup.atual';
+type LastSetup = { vehicle: VehicleParams; maneuver: ManeuverParams };
+
+function readLastSetup(): LastSetup | null {
+  try {
+    const raw = localStorage.getItem(LAST_SETUP_KEY);
+    return raw ? (JSON.parse(raw) as LastSetup) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Completa com os defaults atuais os campos que não existiam quando o setup foi salvo. */
+function mergeVehicle(base: VehicleParams, v: Partial<VehicleParams>): VehicleParams {
+  return { ...base, ...v, tire: { ...base.tire, ...(v.tire ?? {}) } };
+}
+
 export default function App() {
   const [params, setParams] = useState<VehicleParams | null>(null);
   const defaults = useRef<VehicleParams | null>(null);
@@ -21,6 +39,7 @@ export default function App() {
 
   const [track, setTrack] = useState<TrackId>('skidpad');
   const [maneuver, setManeuver] = useState<ManeuverParams>(DEFAULT_MANEUVER);
+  const [restored, setRestored] = useState(false);
   const [view, setView] = useState<'track' | 'analysis'>('track');
   const [fileMsg, setFileMsg] = useState<string | null>(null);
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(loadChoice);
@@ -82,7 +101,25 @@ export default function App() {
     api.getParams().then(
       (p) => {
         defaults.current = p;
-        setParams(p);
+        const last = readLastSetup();
+        if (last?.vehicle) {
+          // Restaura o setup da última sessão; se o Rust recusar (arquivo antigo/corrompido), fica o padrão.
+          const merged = mergeVehicle(p, last.vehicle);
+          api.setParams(merged).then(
+            () => {
+              setParams(merged);
+              setManeuver({ ...DEFAULT_MANEUVER, ...(last.maneuver ?? {}) });
+              setRestored(true);
+            },
+            () => {
+              setParams(p);
+              setRestored(true);
+            },
+          );
+        } else {
+          setParams(p);
+          setRestored(true);
+        }
       },
       () => setFatal('Não foi possível falar com o backend. Abra o ApexFSAE pelo Tauri (npm run tauri dev), não pelo navegador.'),
     );
@@ -116,6 +153,16 @@ export default function App() {
     }, 60);
   }, []);
 
+  // Guarda o setup em uso a cada mudança, para reabrir o app do mesmo jeito.
+  useEffect(() => {
+    if (!restored || !params) return;
+    try {
+      localStorage.setItem(LAST_SETUP_KEY, JSON.stringify({ vehicle: params, maneuver } satisfies LastSetup));
+    } catch {
+      /* sem armazenamento: o setup vale só nesta sessão (Salvar em arquivo continua funcionando) */
+    }
+  }, [restored, params, maneuver]);
+
   const onRestore = useCallback(() => {
     if (defaults.current) onParams(structuredClone(defaults.current));
     setManeuver(DEFAULT_MANEUVER);
@@ -144,9 +191,7 @@ export default function App() {
 
   const onLoad = (file: SetupFile) => {
     // Completa campos que não existiam quando o arquivo foi salvo com os defaults atuais.
-    const base = defaults.current ?? file.vehicle;
-    const merged: VehicleParams = { ...base, ...file.vehicle, tire: { ...base.tire, ...file.vehicle.tire } };
-    onParams(merged);
+    onParams(mergeVehicle(defaults.current ?? file.vehicle, file.vehicle));
     setManeuver({ ...DEFAULT_MANEUVER, ...(file.maneuver ?? {}) });
     flash(`Carregado: ${file.name}`);
   };
