@@ -25,7 +25,8 @@
 //! ## Limitações assumidas
 //! - Transferência de carga só pela distribuição de rolagem (TLLTD); altura de roll center,
 //!   cambagem, variação de bitola e compliance não entram.
-//! - Sem aerodinâmica de downforce (só arrasto).
+//! - Downforce opcional (`aero_enabled`): soma às cargas, dividida pelo centro de pressão;
+//!   sem efeito de altura ao solo nem arfagem.
 //! - Diferencial ABERTO: as duas traseiras recebem o mesmo torque, então a força motriz de cada
 //!   uma é limitada pela roda que tem menos aderência (a interna, em curva). Sem dinâmica de
 //!   rotação da roda: Fx é imposto diretamente, sem razão de escorregamento.

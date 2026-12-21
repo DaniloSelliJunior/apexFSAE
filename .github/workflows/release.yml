@@ -59,5 +59,7 @@ jobs:
             - **Fedora:** `.rpm` → `sudo dnf install ./ApexFSAE-....rpm`
             - **Ubuntu/Debian:** `.deb` → `sudo apt install ./ApexFSAE_....deb`
             - **Qualquer Linux:** `.AppImage` → `chmod +x` e rodar
+
+            O que mudou nesta versão: ver o [CHANGELOG](https://github.com/DaniloSelliJunior/apexfsae/blob/main/CHANGELOG.md).
           releaseDraft: true
           prerelease: false
