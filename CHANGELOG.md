@@ -11,6 +11,7 @@ Tipos: **Adicionado**, **Alterado**, **Corrigido**, **Removido**.
 - Documentação completa em `docs/`: visão geral, modelo físico, parâmetros, piloto e análise, validação,
   arquitetura, limitações e roadmap, processo de releases.
 - Este CHANGELOG.
+- PDF técnico para a equipe (`docs/pdf/`), com fontes LaTeX e o exemplo `dados_pdf` para regenerá-lo a cada versão.
 
 ### Alterado
 - README enxugado, apontando para `docs/`.

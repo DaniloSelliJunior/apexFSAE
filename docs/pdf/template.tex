@@ -1,0 +1,93 @@
+% ---------------------------------------------------------------
+% Template Fórmula Route UFSCar — documentos técnicos
+% ---------------------------------------------------------------
+\usepackage[a4paper,top=2.6cm,bottom=2.4cm,left=2.3cm,right=2.3cm,headheight=22pt,headsep=14pt,footskip=26pt]{geometry}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{Inter}[
+  Path=/usr/share/fonts/opentype/inter/, Extension=.otf,
+  UprightFont=*-Regular, BoldFont=*-SemiBold, ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic,
+  Numbers={Lining,Proportional}]
+\newfontfamily\heavy{Inter}[Path=/usr/share/fonts/opentype/inter/, Extension=.otf, UprightFont=*-Bold]
+\newfontfamily\light{Inter}[Path=/usr/share/fonts/opentype/inter/, Extension=.otf, UprightFont=*-Light]
+\setmonofont{DejaVu Sans Mono}[Scale=0.84]
+\setmathfont{Latin Modern Math}
+\usepackage{ragged2e}
+\AtBeginDocument{\RaggedRight\hyphenpenalty=10000\exhyphenpenalty=10000\tolerance=9999\emergencystretch=4em
+  \renewcommand{\figurename}{Figura}\renewcommand{\tablename}{Tabela}\renewcommand{\contentsname}{Sumário}}
+\setlength{\RaggedRightParindent}{0pt}
+\usepackage{icomma}
+\usepackage{amsmath,mathtools}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,float,caption,booktabs,tabularx,longtable,array,makecell,enumitem}
+\usepackage{fancyhdr,lastpage,titlesec,tikz,tikzpagenodes}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{routered}{HTML}{E4002B}
+\definecolor{routedark}{HTML}{9E001E}
+\definecolor{ink}{HTML}{14181F}
+\definecolor{muted}{HTML}{545E6E}
+\definecolor{faint}{HTML}{8A94A4}
+\definecolor{line}{HTML}{D4D9E1}
+\definecolor{panel}{HTML}{F3F4F6}
+\definecolor{bgdark}{HTML}{0C0E11}
+\definecolor{redtint}{HTML}{FCEBEE}
+\definecolor{ok}{HTML}{1B7A43}
+
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\linespread{1.08}
+\captionsetup{font={small,color=muted},labelfont={bf,color=ink},labelsep=period,skip=6pt}
+\setlist{itemsep=2pt,topsep=2pt,leftmargin=1.3em}
+\setlist[itemize]{label=\textcolor{routered}{\rule[0.2em]{0.35em}{0.35em}}}
+\hypersetup{colorlinks=true,linkcolor=ink,urlcolor=routered}
+
+% ---- Títulos ----
+\titleformat{\section}[block]{\heavy\fontsize{19}{23}\selectfont\color{ink}}
+  {\textcolor{routered}{\thesection}}{0.6em}{}[\vspace{3pt}{\color{routered}\titlerule[1.4pt]}]
+\titlespacing*{\section}{0pt}{4pt}{12pt}
+\titleformat{\subsection}{\bfseries\fontsize{12.5}{15}\selectfont\color{ink}}{\textcolor{routered}{\thesubsection}}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{14pt}{4pt}
+\titleformat{\subsubsection}{\bfseries\fontsize{11}{13}\selectfont\color{muted}}{}{0em}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{2pt}
+\usepackage{needspace}
+\newcommand{\secao}[1]{\clearpage\section{#1}}
+\newcommand{\secaocont}[1]{\Needspace{14\baselineskip}\vspace{14pt}\section{#1}}
+
+% ---- Cabeçalho e rodapé ----
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\raisebox{-0.32\height}{\includegraphics[height=15pt]{logo.png}}\hspace{6pt}{\small\bfseries ApexFSAE}\hspace{5pt}{\small\color{muted}Documentação técnica}}
+\fancyhead[R]{\small\color{muted}Versão 0.2.0 · dezembro de 2026}
+\fancyfoot[L]{\footnotesize\color{muted}Fórmula Route UFSCar · Engenharia de Software e Análise de Dados}
+\fancyfoot[R]{\footnotesize\bfseries\thepage\color{muted}\,/\,\pageref{LastPage}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[R]{\footnotesize\bfseries\thepage\color{muted}\,/\,\pageref{LastPage}}}
+
+% ---- Caixas ----
+\newtcolorbox{exemplo}[1]{enhanced,breakable,colback=panel,colframe=panel,boxrule=0pt,arc=2pt,
+  borderline west={3pt}{0pt}{routered},left=10pt,right=8pt,top=6pt,bottom=6pt,
+  fontupper=\small\RaggedRight,before skip=8pt,after skip=10pt,
+  title={\textcolor{routered}{\scriptsize\bfseries EXEMPLO NUMÉRICO}\quad\textcolor{ink}{\bfseries #1}},
+  attach title to upper,after title={\par\vspace{2pt}}}
+\newtcolorbox{nota}[1][Nota]{enhanced,breakable,colback=white,colframe=line,boxrule=0.6pt,arc=2pt,
+  left=10pt,right=8pt,top=6pt,bottom=6pt,fontupper=\small\RaggedRight,before skip=8pt,after skip=10pt,
+  title={\textcolor{muted}{\scriptsize\bfseries\MakeUppercase{#1}}},attach title to upper,after title={\par\vspace{1pt}}}
+\newtcolorbox{importante}[1][Importante]{enhanced,breakable,colback=redtint,colframe=redtint,boxrule=0pt,arc=2pt,
+  borderline west={3pt}{0pt}{routered},left=10pt,right=8pt,top=6pt,bottom=6pt,fontupper=\small\RaggedRight,
+  before skip=8pt,after skip=10pt,
+  title={\textcolor{routedark}{\scriptsize\bfseries\MakeUppercase{#1}}},attach title to upper,after title={\par\vspace{1pt}}}
+\newtcolorbox{equacao}{enhanced,colback=white,colframe=line,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=2pt,bottom=2pt,
+  before skip=6pt,after skip=8pt}
+
+% ---- Tabelas ----
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\cab}{\rowcolor{ink}}
+\newcommand{\thc}[1]{\textcolor{white}{\bfseries\footnotesize #1}}
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{5pt}
+\newcommand{\tabfont}{\footnotesize\setlength{\parskip}{0pt}}
+\newcommand{\campo}[1]{\texttt{\footnotesize #1}}
+\newcommand{\un}[1]{\,\mathrm{#1}}

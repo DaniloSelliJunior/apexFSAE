@@ -1,0 +1,673 @@
+\documentclass[11pt]{article}
+\input{template}
+\begin{document}
+
+% =================== CAPA ===================
+\newsavebox{\capabox}
+\sbox{\capabox}{%
+    \begin{tabular}{@{}p{3.4cm}p{5.2cm}p{7.4cm}@{}}
+    {\color{faint}\scriptsize VERSÃO DO SOFTWARE} & {\color{faint}\scriptsize DATA} & {\color{faint}\scriptsize AUTOR}\\[1pt]
+    {\color{white}\bfseries v0.2.0} & {\color{white}\bfseries 20 de dezembro de 2026} & {\color{white}\bfseries Danilo Djovano Selli Junior}\\
+    & & {\color{faint}\footnotesize Engenharia de Software e Análise de Dados}\\[10pt]
+    \multicolumn{3}{@{}l}{\color{faint}\scriptsize Código e instaladores: \href{https://github.com/DaniloSelliJunior/apexfsae}{\color{white}github.com/DaniloSelliJunior/apexfsae}}
+    \end{tabular}}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[bgdark] (current page.south west) rectangle (current page.north east);
+  \fill[routered] ([yshift=-7.2cm]current page.north west) rectangle ([yshift=-7.45cm]current page.north east);
+  \node[anchor=north west,inner sep=0] at ([xshift=2.3cm,yshift=-2.2cm]current page.north west)
+    {\includegraphics[width=4.2cm]{logo.png}};
+  \node[anchor=north east,inner sep=0,text=white,align=right] at ([xshift=-2.3cm,yshift=-2.6cm]current page.north east)
+    {\heavy\large FÓRMULA ROUTE\\[2pt]{\light\normalsize UFSCar}};
+  \node[anchor=north west,inner sep=0,text width=16.4cm,align=left] at ([xshift=2.3cm,yshift=-9.2cm]current page.north west) {%
+    {\color{routered}\heavy\small DOCUMENTAÇÃO TÉCNICA}\\[10pt]
+    {\color{white}\heavy\fontsize{50}{54}\selectfont ApexFSAE}\\[14pt]
+    {\color{white}\light\fontsize{17}{22}\selectfont Simulador de direção e dinâmica lateral\\para os protótipos Fórmula SAE}\\[26pt]
+    {\color{faint}\normalsize O que o simulador faz, as equações e as contas por trás de cada resultado,\\os parâmetros de entrada, a validação e o estado da versão 0.2.0.}};
+  \fill[routered] ([xshift=2.3cm,yshift=4.55cm]current page.south west) rectangle ([xshift=-2.3cm,yshift=4.59cm]current page.south east);
+  \node[anchor=south west,inner sep=0] at ([xshift=2.3cm,yshift=2.4cm]current page.south west) {%
+    \usebox{\capabox}};
+\end{tikzpicture}
+\clearpage
+
+% =================== SUMÁRIO ===================
+\begingroup
+\titleformat{\section}[block]{\heavy\fontsize{19}{23}\selectfont}{}{0em}{}[\vspace{3pt}{\color{routered}\titlerule[1.4pt]}]
+\renewcommand{\contentsname}{Sumário}
+\setcounter{tocdepth}{2}
+\setlength{\parskip}{0pt}\linespread{1.0}\small
+\tableofcontents
+\endgroup
+
+% =================== 1 RESUMO ===================
+\secao{Resumo executivo}
+
+O \textbf{ApexFSAE} é um simulador em tempo real de um carro de Fórmula SAE fazendo curvas. Ele calcula as forças
+em cada pneu, a transferência de carga entre as rodas, a geometria da direção e o torque que o piloto sente no
+volante. A pergunta que ele responde é: \textbf{se mudarmos esta geometria, o que acontece com o comportamento
+do carro e com a direção?} --- e responde antes de qualquer peça ser fabricada.
+
+\subsection{Para que serve na equipe}
+\begin{itemize}
+  \item \textbf{Decidir geometria antes da manufatura.} Ackermann, steering ratio, curso do volante, caster, KPI,
+        scrub, entre-eixos, bitolas, CG e distribuição de transferência de carga viram uma comparação objetiva entre
+        dois setups, em segundos.
+  \item \textbf{Projetar o peso da direção.} O torque no volante aparece separado por origem: pneu, geometria
+        (KPI e caster) e atrito da cremalheira. Isso ajuda a escolher a geometria pensando no piloto, principalmente
+        em grampo.
+  \item \textbf{Preparar a asa.} Com a aerodinâmica opcional, estima-se o ganho de aderência e o efeito do centro
+        de pressão no equilíbrio antes de o pacote existir.
+  \item \textbf{Comparar sem a variação do piloto.} O piloto automático e as manobras padronizadas repetem
+        exatamente a mesma linha e velocidade para os dois setups.
+\end{itemize}
+
+\subsection{Estado da versão 0.2.0}
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{L{3.6cm}Y}
+\cab\thc{Aspecto} & \thc{Situação} \\
+Física & Verificada contra a teoria clássica e contas manuais; \textbf{70 testes automáticos} passando (seção~\ref{sec:validacao}). \\
+Uso recomendado & \textbf{Comparar setups e identificar tendências.} \\
+Valores absolutos & \textbf{Ainda não confiáveis}: o pneu não tem dados medidos e não houve correlação com o carro. \\
+Parâmetros & Valores típicos de FSAE, \textbf{ainda não os do carro da Route}. \\
+Instaladores & Windows (\texttt{.exe}, \texttt{.msi}) e Linux (\texttt{.rpm}, \texttt{.deb}, \texttt{.AppImage}), gerados automaticamente pelo GitHub. \\
+\end{tabularx}}
+
+\subsection{O que precisamos de cada área}
+Para os resultados passarem de "tendência" a "previsão", os parâmetros padrão precisam ser trocados pelos do carro.
+Os três que mais mudam os resultados estão em destaque.
+
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{longtable}{L{3.0cm}L{12.6cm}}
+\cab\thc{Área} & \thc{O que pedir} \\\endhead
+Chassi & Massa com piloto, distribuição de peso (balança nas 4 rodas), altura do CG, inércia em guinada, entre-eixos \\
+Suspensão & \textbf{TLLTD} (ou molas, barras e centros de rolagem para calculá-lo), bitolas, caster, KPI, scrub, offset do cubo \\
+Direção & Curso do volante, relação de direção e, idealmente, a \textbf{curva} volante → roda interna e roda externa do CAD; atrito da cremalheira medido (seção~\ref{sec:atrito}) \\
+Pneus / dinâmica & \textbf{Modelo e pressão do pneu; acesso aos dados do TTC} (Tire Test Consortium) \\
+Powertrain & Potência nas rodas e \textbf{tipo de diferencial} (o modelo assume aberto; a maioria dos FSAE usa autoblocante) \\
+Freios & Balanço de freio \\
+Aerodinâmica & CdA atual; quando houver asa: CL·A, centro de pressão e CdA com asa \\
+\end{longtable}}
+
+% =================== 2 USO ===================
+\secaocont{O simulador na prática}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{print_pista.png}
+\caption{Tela principal com o piloto automático no Skidpad a 30 km/h. À esquerda, o setup; ao centro, a pista com
+os vetores de força de cada pneu (verde = folga, vermelho = no limite) e o volante (48°, 9,3 N·m); à direita, a
+telemetria ao vivo.}
+\end{figure}
+
+\subsection{As áreas da tela}
+\begin{itemize}
+  \item \textbf{Setup (esquerda):} Direção, Suspensão, Massa e geometria e Aerodinâmica ficam visíveis; \emph{Avançado}
+        (pneu, trem de força, provas) e \emph{Ajustes do simulador} ficam recolhidos. Cada campo aceita o valor exato
+        digitado; valores fisicamente impossíveis são recusados. \emph{Salvar} grava o setup num arquivo
+        \texttt{.json} em Downloads, \emph{Carregar} lista os setups dessa pasta e o app restaura sozinho o último
+        setup usado.
+  \item \textbf{Pista (centro):} Skidpad, Slalom (9, 10 ou 12 m) e Livre. O \textbf{piloto automático} vem ligado e
+        segue a linha tracejada; no modo Livre dirige-se com o mouse ou o teclado. A velocidade-alvo é mantida
+        automaticamente. \emph{Exportar CSV} grava a corrida a 100 Hz.
+  \item \textbf{Telemetria (direita):} velocidade, aceleração lateral, torque no volante, deriva, guinada, torque
+        geométrico (KPI + caster), downforce, erro lateral do piloto, gráficos dos últimos 10 s e a curva Fy × α de
+        cada pneu com o ponto em que ele está trabalhando.
+  \item \textbf{Análise A × B (aba no topo):} roda manobras padronizadas em dois setups e compara (seção~\ref{sec:analise}).
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{print_analise.png}
+\caption{Análise A × B comparando o setup padrão (A, TLLTD 52\%) com TLLTD 60\% (B). O aumento da transferência de
+carga na frente eleva o gradiente de subesterço de 0,138 para 0,186 °/g.}
+\end{figure}
+
+% =================== 3 MODELO ===================
+\secao{Modelo físico}
+
+Esta seção descreve exatamente o que o código calcula, com um exemplo numérico para cada parte usando o setup
+padrão. Os números dos exemplos foram conferidos contra o próprio simulador.
+
+\subsection{Convenções e notação}
+Eixos no corpo do carro, com origem no centro de gravidade (CG): $x$ para a frente, $y$ para a esquerda, $z$ para
+cima. Guinada e esterço positivos para a esquerda. Rodas na ordem FL, FR, RL, RR (dianteira esquerda, dianteira
+direita, traseira esquerda, traseira direita).
+
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{L{2.1cm}YL{2.6cm}}
+\cab\thc{Símbolo} & \thc{Significado} & \thc{Padrão} \\
+$m$ & massa com piloto & 270 kg \\
+$L$ & entre-eixos & 1,550 m \\
+$a,\ b$ & distância do CG ao eixo dianteiro e ao traseiro; $b/L$ = fração do peso na frente & 0,806 m; 0,744 m \\
+$t_f,\ t_r$ & bitolas dianteira e traseira & 1,200 m; 1,180 m \\
+$h$ & altura do CG & 0,280 m \\
+$I_z$ & inércia em guinada & 110 kg·m² \\
+$v_x,\ v_y,\ r$ & velocidades longitudinal e lateral, taxa de guinada & --- \\
+$\alpha,\ \delta$ & ângulo de deriva do pneu, ângulo de esterço da roda & --- \\
+$F_x,\ F_y,\ F_z$ & forças longitudinal, lateral e vertical no pneu & --- \\
+$g$ & aceleração da gravidade & 9,81 m/s² \\
+\end{tabularx}}
+
+\subsection{Equações de movimento e integração}
+O modelo é plano, com \textbf{três graus de liberdade} --- avanço, deslocamento lateral e guinada:
+\begin{equacao}
+\begin{align*}
+m\,(\dot v_x - v_y r) &= \textstyle\sum F_{x,\text{corpo}} + F_{\text{resist},x}\\
+m\,(\dot v_y + v_x r) &= \textstyle\sum F_{y,\text{corpo}} + F_{\text{resist},y}\\
+I_z\,\dot r &= \textstyle\sum_i \left(x_i F_{y,i} - y_i F_{x,i}\right) + \sum_i M_{z,i}
+\end{align*}
+\end{equacao}
+As forças de cada pneu são calculadas no referencial da roda (esterçada de $\delta_i$) e giradas para o corpo:
+$F_{x,\text{corpo}} = F_x\cos\delta - F_y\sin\delta$ e $F_{y,\text{corpo}} = F_x\sin\delta + F_y\cos\delta$. As rodas
+dianteiras ficam em $x=+a$, as traseiras em $x=-b$, e todas em $y=\pm t/2$.
+
+São 8 estados (posição $x, y, \psi$; velocidades $v_x, v_y, r$; e duas acelerações filtradas), integrados por
+\textbf{Runge-Kutta de 4ª ordem com passo fixo de 1 ms} (1000 Hz). A interface recebe o estado a 60 Hz.
+
+\subsection{Ângulo de deriva}
+A velocidade do ponto de contato de cada roda é $(v_x - r\,y_i,\ v_y + r\,x_i)$; girada para o referencial da
+roda, vira $(v_{xw}, v_{yw})$, e o ângulo de deriva é
+\begin{equacao}
+\[\alpha_i = \operatorname{atan2}\!\left(-v_{yw},\ \sqrt{v_{xw}^2 + V_\varepsilon^2}\right),\qquad V_\varepsilon = 0{,}5\un{m/s}.\]
+\end{equacao}
+O termo $V_\varepsilon$ evita a divisão por zero com o carro parado; abaixo de cerca de 2 m/s o resultado é qualitativo.
+
+\subsection{Transferência de carga}
+Quase-estática, a partir das acelerações $a_x$ e $a_y$ do corpo. O momento de rolagem $m\,a_y\,h$ é dividido entre
+os eixos pelo \textbf{TLLTD} (fração no eixo dianteiro):
+\begin{equacao}
+\begin{align*}
+W_f &= m g\,\frac{b}{L} + DF\cdot CP, \qquad W_r = m g\,\frac{a}{L} + DF\,(1-CP)\\
+\Delta F_{z,\text{long}} &= \frac{m\,a_x\,h}{L}\quad\text{(por eixo)}\\
+\Delta F_{z,f} &= \text{TLLTD}\,\frac{m\,a_y\,h}{t_f}, \qquad \Delta F_{z,r} = (1-\text{TLLTD})\,\frac{m\,a_y\,h}{t_r}\quad\text{(por roda)}\\
+F_{z,FL/FR} &= \frac{W_f}{2} - \frac{\Delta F_{z,\text{long}}}{2} \mp \Delta F_{z,f}, \qquad
+F_{z,RL/RR} = \frac{W_r}{2} + \frac{\Delta F_{z,\text{long}}}{2} \mp \Delta F_{z,r}
+\end{align*}
+\end{equacao}
+$DF$ é a downforce e $CP$ o centro de pressão (seção~\ref{sec:aero}). Nenhuma carga fica negativa; quando uma roda
+levanta, a carga não é redistribuída. As acelerações entram filtradas (1ª ordem, $\tau = 30\un{ms}$), o que evita a
+malha algébrica ($F_z$ depende de $a_y$, que depende de $F_y$, que depende de $F_z$) e representa a resposta finita
+da suspensão.
+
+\begin{exemplo}{Cargas nas rodas a 1 g em curva à esquerda}
+Estáticas: $W_f = 270 \cdot 9{,}81 \cdot 0{,}744/1{,}55 = 1271{,}4\un{N}$ (635,7 N por roda) e
+$W_r = 1377{,}3\un{N}$ (688,7 N por roda).
+
+Momento de rolagem: $m\,a_y\,h = 270 \cdot 9{,}81 \cdot 0{,}28 = 741{,}6\un{N\,m}$.
+
+Dianteira: $\Delta F_{z,f} = 0{,}52 \cdot 741{,}6 / 1{,}20 = 321{,}4\un{N}$.\quad
+Traseira: $\Delta F_{z,r} = 0{,}48 \cdot 741{,}6 / 1{,}18 = 301{,}7\un{N}$.
+
+\begin{center}{\rowcolors{1}{panel}{panel}\begin{tabular}{lcccc}
+Roda & FL & FR & RL & RR\\\hline
+$F_z$ [N] & 314,3 & 957,1 & 387,0 & 990,3
+\end{tabular}}\end{center}
+\vspace{-6pt}Soma: 2648,7 N $= m g$. As rodas externas (direita) ficam carregadas.
+\end{exemplo}
+
+\subsection{Pneu}
+\subsubsection{Força lateral: Magic Formula com sensibilidade à carga}
+\begin{equacao}
+\begin{gather*}
+\mu(F_z) = \mu_\text{pico} + \frac{d\mu}{dF_z}\,(F_z - F_{z0}),\qquad
+C_\alpha(F_z) = c_1\,F_{z0}\,\sin\!\left(2\arctan\frac{F_z}{c_2\,F_{z0}}\right)\\[2pt]
+D = \mu(F_z)\,F_z,\qquad B = \frac{C_\alpha}{C\,D},\qquad
+F_{y0} = D\,\sin\!\Big(C\arctan\big(B\alpha - E\,(B\alpha - \arctan B\alpha)\big)\Big)
+\end{gather*}
+\end{equacao}
+O atrito \textbf{cai} com a carga ($d\mu/dF_z<0$) e a rigidez de curvatura $C_\alpha$ \textbf{cresce mas satura}.
+Esse é o mecanismo pelo qual a transferência de carga reduz a aderência total de um eixo --- e é por isso que o
+TLLTD muda o equilíbrio do carro.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_pneu_fy.pdf}
+\caption{Curvas Fy × α do pneu padrão em cinco cargas. O pico fica entre 7° e 8°; depois dele a força cai.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_pneu_carga.pdf}
+\caption{Sensibilidade à carga. Esquerda: a rigidez de curvatura cresce menos que a carga. Direita: a força máxima
+cresce menos que com atrito constante (tracejado).}
+\end{figure}
+
+\begin{exemplo}{Pneu na carga nominal (700 N)}
+$C_\alpha = 30 \cdot 700 \cdot \sin(2\arctan(700/1260)) = 17\,830\un{N/rad} = 311\un{N/°}$.\quad
+$D = 1{,}55 \cdot 700 = 1085\un{N}$.\quad $B = 17\,830/(1{,}4 \cdot 1085) = 11{,}74$.
+
+O pico ocorre quando o argumento do arco tangente externo vale $\tan(\pi/2C) = 2{,}077$, ou seja,
+$2u - \arctan u = 2{,}077 \Rightarrow u = 1{,}535 \Rightarrow \alpha_\text{pico} = u/B = 0{,}131\un{rad} = 7{,}5°$.
+A 4° de deriva o pneu faz $F_y = 949\un{N}$.
+\end{exemplo}
+
+\begin{exemplo}{Por que a transferência de carga tira aderência}
+Capacidade lateral do eixo dianteiro, somando $\mu(F_z)\,F_z$ das duas rodas:
+
+Parado: $2 \cdot 1{,}563 \cdot 635{,}7 = 1987\un{N}$.\quad A 1 g (cargas do exemplo anterior):
+$1{,}627 \cdot 314{,}3 + 1{,}499 \cdot 957{,}1 = 1946\un{N}$, \textbf{2,1\% a menos}, com o mesmo peso total.
+Quanto maior o TLLTD, maior essa perda na frente --- e mais o carro subesterça.
+\end{exemplo}
+
+\subsubsection{Força combinada, trail pneumático e indicadores}
+A força longitudinal $F_x$ (seção~\ref{sec:controle}) é limitada a $\pm\mu F_z$ e reduz a lateral pela
+\textbf{elipse de atrito}: $F_y = F_{y0}\sqrt{1-(F_x/\mu F_z)^2}$. O \textbf{trail pneumático} é máximo em $\alpha=0$
+e chega a zero em $\alpha_\text{zero}$ (11° no padrão):
+\begin{equacao}
+\[t_p(\alpha) = t_{p0}\cos\!\left(\frac{\pi}{2}\min\!\left(\frac{|\alpha|}{\alpha_\text{zero}},1\right)\right),\qquad M_z = -t_p\,F_y.\]
+\end{equacao}
+É por isso que o volante "alivia" perto do limite. Na tela, cada pneu é colorido pela \textbf{saturação}
+$|\alpha|/\alpha_\text{pico}$, que passa de 1 quando o pneu já está além do pico.
+
+\subsection{Direção e Ackermann}
+O volante é limitado ao batente e à velocidade máxima de giro (900°/s) e convertido em ângulo médio de roda,
+$\delta_m = \delta_\text{volante}/SR$. O Ackermann ideal (centro de curva sobre o eixo traseiro) satisfaz
+$\cot\delta_\text{ext} - \cot\delta_\text{int} = t_f/L$; dado $\delta_m$, resolve-se numericamente a diferença ideal
+$d^\ast = \delta_\text{int}-\delta_\text{ext}$, e o setup aplica uma fração dela:
+\begin{equacao}
+\[d = \frac{\text{Ackermann}\%}{100}\,d^\ast,\qquad \delta_\text{int} = \delta_m + \frac{d}{2},\qquad \delta_\text{ext} = \delta_m - \frac{d}{2}.\]
+\end{equacao}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_ackermann.pdf}
+\caption{Ângulo das rodas interna e externa ao longo do curso do volante, para 0\%, 50\%, 80\% e 100\% de Ackermann.
+A diferença entre as rodas cresce com o quadrado do ângulo.}
+\end{figure}
+\begin{exemplo}{Volante a 100°}
+$\delta_m = 100/5 = 20°$. Ackermann ideal: $\delta_\text{int} = 22{,}55°$, $\delta_\text{ext} = 17{,}45°$
+($d^\ast = 5{,}11°$). Com 80\%: $d = 4{,}09°$, então $\delta_\text{int} = 22{,}04°$ e $\delta_\text{ext} = 17{,}96°$.
+\end{exemplo}
+\begin{nota}[Limitação]
+O steering ratio e a fração de Ackermann são constantes em todo o curso; numa linkagem real os dois variam com o
+ângulo. O roadmap prevê importar a curva volante → rodas do CAD.
+\end{nota}
+
+\subsection{Torque no volante}
+Momento em torno do pino mestre de cada roda dianteira (Gillespie, cap. 8; Milliken, cap. 19), com $d$ = scrub
+radius e $s_i = +1$ na roda esquerda e $-1$ na direita:
+\begin{equacao}
+\[
+M_i = -(t_\text{mec} + t_{p,i})\,F_{y,i}\;-\;s_i\,d\,F_{x,i}\;-\;F_{z,i}\,d\,\sin(\text{KPI})\sin\delta_i\;+\;s_i\,F_{z,i}\,d\,\sin(\text{caster})\cos\delta_i
+\]
+{\footnotesize\color{muted}\rowcolors{1}{white}{white}\setlength{\parskip}{0pt}
+\begin{tabularx}{\linewidth}{*4{>{\centering\arraybackslash}X}}
+\textbf{1º termo} & \textbf{2º termo} & \textbf{3º termo} & \textbf{4º termo}\\
+força lateral × trail total & força longitudinal × scrub & KPI: esterçar levanta o carro & caster: age com cargas diferentes
+\end{tabularx}\par}
+\[t_\text{mec} = R\tan(\text{caster}) - \frac{\text{offset}}{\cos(\text{caster})}\]
+\end{equacao}
+O torque sentido pelo piloto vem do \textbf{trabalho virtual}, somado ao atrito da cremalheira:
+\begin{equacao}
+\[T_\text{volante} = -\sum_i M_i\,\frac{d\delta_i}{d\delta_\text{volante}} \;+\; T_\text{atrito}\tanh\!\left(\frac{\omega_\text{volante}}{5°/\text{s}}\right)\]
+\end{equacao}
+A derivada $d\delta_i/d\delta_\text{volante}$ é numérica, então o Ackermann já está incluído. O termo do KPI sempre
+centraliza; o do caster se cancela com cargas iguais e centraliza em curva, quando a roda externa está mais carregada.
+
+\begin{exemplo}{Trail mecânico e parcela do KPI no batente}
+Trail: $t_\text{mec} = 228{,}6 \cdot \tan 4{,}5° - 0 = 18{,}0\un{mm}$.
+
+No batente, $\delta \approx 135/5 = 27°$, com cerca de 636 N por roda:
+$M_\text{KPI} = 636 \cdot 0{,}015 \cdot \sin 5° \cdot \sin 27° = 0{,}38\un{N\,m}$ por roda. No volante:
+$2 \cdot 0{,}38 / 5 = 0{,}15\un{N\,m}$. O simulador mede 0,13 N·m (a diferença vem do Ackermann e da transferência
+de carga). Com scrub de apenas 15 mm, a geometria pesa pouco no volante.
+\end{exemplo}
+
+\subsubsection{Atrito da cremalheira: como medir}\label{sec:atrito}
+Padrão 0 até ser medido. Com a frente do carro em cavaletes (rodas no ar), meça o torque no volante com um
+torquímetro no parafuso central, ou com uma balança de bagagem puxando o aro na tangente
+(torque = força × raio). Gire devagar e com velocidade constante em várias posições (centro, ±30°, ±60°, ±90°,
+perto do batente), indo e voltando, e calcule em cada posição:
+\begin{equacao}
+\[T_\text{atrito} = \frac{T_\text{indo} - T_\text{voltando}}{2}\]
+\end{equacao}
+A meia-diferença cancela o peso das rodas, o KPI e o caster, e sobra só o atrito. Repita 3 vezes e use a média.
+
+\subsection{Aerodinâmica (opcional)}\label{sec:aero}
+\begin{equacao}
+\[F_\text{arrasto} = \tfrac12\,\rho\,C_dA\,|v|\,\vec v,\qquad DF = \tfrac12\,\rho\,C_LA\,v^2\ \ \text{(só com a asa ligada)}\]
+\end{equacao}
+Com a asa, o $C_dA$ passa a ser o do pacote aerodinâmico e a downforce é dividida entre os eixos pelo centro de
+pressão. Altura ao solo e arfagem não entram.
+\begin{exemplo}{Downforce com CL·A = 3,0 m² e centro de pressão em 46\%}
+\begin{center}{\rowcolors{1}{panel}{panel}\begin{tabular}{lccc}
+Velocidade & 30 km/h & 60 km/h & 90 km/h\\\hline
+$DF = 0{,}5 \cdot 1{,}2 \cdot 3{,}0 \cdot v^2$ & 125 N & 500 N & 1125 N\\
+No eixo dianteiro (46\%) & 58 N & 230 N & 518 N
+\end{tabular}}\end{center}\vspace{-6pt}
+
+A 90 km/h a downforce equivale a 42\% do peso do carro. Pela sensibilidade do pneu, a aderência cresce menos que isso.
+\end{exemplo}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_aero.pdf}
+\caption{Rampa de esterço em várias velocidades, sem e com asa. Com asa, o limite sobe de 1,37 g para 1,63 g a
+70 km/h e para 2,03 g a 110 km/h; com o centro de pressão em 46\%, o carro fica mais neutro com a velocidade.}
+\end{figure}
+
+\subsection{Controle de velocidade, tração e freio}\label{sec:controle}
+Um "pé" automático tenta manter a velocidade-alvo:
+\begin{equacao}
+\begin{gather*}
+F_\text{rol} = C_{rr}\,m\,g\,\tanh(|v|/0{,}5),\qquad
+F = (F_\text{arrasto} + F_\text{rol}) + m\,k_p\,(v_\text{alvo} - v_x)\\
+F \le \frac{P}{\max(v_x,\ 2\un{m/s})}\quad\text{(limite de potência, só em tração)}
+\end{gather*}
+\end{equacao}
+\begin{itemize}
+  \item \textbf{Tração traseira, diferencial aberto:} as duas traseiras recebem o mesmo torque, então a força de cada
+        uma é limitada pela roda com menos aderência:\\
+        $F_{x} = \min(F/2,\ \mu F_{z,RL},\ \mu F_{z,RR})$.
+  \item \textbf{Controle de tração} (desligado por padrão): libera só a aderência que sobra depois da força lateral,
+\\ $F_x \le 0{,}9\,\mu F_z\sqrt{1-(F_{y0}/\mu F_z)^2}$.
+  \item \textbf{Freio:} dividido pelo balanço de freio (60\% na frente), cada roda limitada a $\mu F_z$, sem ABS.
+\end{itemize}
+\begin{exemplo}{Limites de força}
+A 40 km/h (11,1 m/s), 45 kW permitem no máximo $45\,000/11{,}1 = 4050\un{N}$ de tração --- mais do que as traseiras
+aguentam ($\approx 2140\un{N}$ parado), por isso acelerar fundo em curva roda o carro sem controle de tração.
+A 60 km/h o arrasto sem asa vale $0{,}5 \cdot 1{,}2 \cdot 1{,}1 \cdot 16{,}7^2 = 183\un{N}$.
+\end{exemplo}
+
+% =================== 4 PILOTO ===================
+\secaocont{Piloto automático}
+
+Não é inteligência artificial: é o \textbf{Pure Pursuit}, um algoritmo geométrico clássico de robótica. A cada
+1 ms ele:
+\begin{enumerate}[label=\textcolor{routered}{\bfseries\arabic*.}]
+  \item projeta o carro no trecho mais próximo da linha de referência (um ponto a cada 0,25 m) e mede o
+        \textbf{erro lateral};
+  \item escolhe um ponto na linha a uma distância $L_d$ à frente, que cresce com a velocidade:
+        $L_d = 1{,}5 + 0{,}25\,v_x$, entre 2,5 e 12 m;
+  \item calcula o arco que leva o eixo traseiro até esse ponto e o esterço correspondente:
+\end{enumerate}
+\begin{equacao}
+\[\delta = \operatorname{atan2}(2L\sin\alpha,\ L_d),\qquad \delta_\text{volante} = \delta \cdot SR\]
+\end{equacao}
+em que $\alpha$ é o ângulo entre o eixo do carro e a direção do ponto-alvo.
+
+Linhas de referência: \textbf{Skidpad} --- círculo de raio 9,125 m (linha média entre os círculos de 15,25 e 21,25 m do
+regulamento); \textbf{Slalom} --- $y = 1{,}5\cos(\pi x / \text{espaçamento})$, passando entre os cones.
+
+\begin{exemplo}{Skidpad a 30 km/h}
+$L_d = 1{,}5 + 0{,}25 \cdot 8{,}33 = 3{,}58\un{m}$. Num círculo, $\sin\alpha = L_d/2R$, então
+$\delta = \arctan(L/R) = \arctan(1{,}55/9{,}125) = 9{,}64°$, e o volante fica em $9{,}64 \cdot 5 = 48{,}2°$.
+A tela do simulador (figura da seção 2) mostra 48°. A aceleração lateral teórica é $v^2/R = 0{,}78\un{g}$.
+\end{exemplo}
+
+O piloto não conhece o pneu: esterça como se o carro fizesse o arco pedido. Perto do limite o carro escorrega para
+fora, o alvo fica "mais para dentro" e ele esterça mais. Por isso \textbf{o erro lateral mede o subesterço}: na mesma
+prova, setups que subesterçam mais têm erro maior.
+
+% =================== 5 ANÁLISE ===================
+\secao{Análise A × B}\label{sec:analise}
+
+A análise roda manobras padronizadas fora da simulação em tempo real (cerca de 5 s por setup) e compara dois setups
+nas mesmas condições: \textbf{A} é a referência (setup fixado ou salvo), \textbf{B} é o setup do painel.
+
+\subsection{Manobras e métricas}
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{L{3.5cm}YL{4.6cm}}
+\cab\thc{Manobra} & \thc{Como é feita} & \thc{Métricas} \\
+Rampa de esterço (ISO 4138) & Velocidade constante (40 km/h), volante subindo a 4°/s até a aceleração lateral cair 15\% abaixo do máximo & Gradiente de subesterço, de torque e de deriva; ay máximo; pico de torque; Skidpad estimado \\
+Rampa em alta & A mesma rampa a 70 km/h & Gradiente de subesterço e ay máximo em alta \\
+Degrau de esterço (ISO 7401) & Em reta, o volante vai até a amplitude que dá 0,4 g em regime; a 30, 50 e 70 km/h & Tempo de resposta, tempo de pico, sobressinal, ganho de guinada \\
+Varredura em baixa & A 10 km/h, volante do centro ao batente e de volta, a 30°/s & Torque no batente, parcela KPI + caster, histerese \\
+\end{tabularx}}
+
+\subsubsection{Como cada métrica é calculada}
+\begin{itemize}
+  \item \textbf{Gradiente de subesterço:} no trecho linear ($0{,}1 \le a_y \le 0{,}5$ g), por mínimos quadrados,
+        $K = \dfrac{d\delta_m}{da_y} - \dfrac{d}{da_y}\!\left(\dfrac{L\,a_y}{v^2}\right)$ em °/g. $K>0$ subesterço,
+        $K=0$ neutro, $K<0$ sobresterço.
+  \item \textbf{Gradiente de torque:} $dT_\text{volante}/da_y$ no trecho linear --- o "peso" da direção.
+  \item \textbf{Pico de torque:} depois dele o volante alivia; é o aviso de limite que o piloto sente.
+  \item \textbf{Skidpad estimado:} $t = 2\pi R/\sqrt{a_{y,\text{máx}}\,g\,R}$, volta em regime no limite.
+  \item \textbf{Tempo de resposta:} de 50\% do curso do volante até a guinada chegar a 90\% do regime.
+  \item \textbf{Histerese:} torque indo menos torque voltando a meio curso; inclui $2\times$ o atrito da cremalheira
+        e um laço da dinâmica do carro que existe mesmo sem atrito.
+\end{itemize}
+
+\begin{exemplo}{Gradiente de subesterço do setup padrão, passo a passo}
+Rigidezes por eixo nas cargas estáticas: $C_f = 2\,C_\alpha(635{,}7) = 33\,781\un{N/rad}$ e
+$C_r = 2\,C_\alpha(688{,}7) = 35\,351\un{N/rad}$.
+
+Modelo linear clássico: $K = \dfrac{m\,g}{L}\left(\dfrac{b}{C_f} - \dfrac{a}{C_r}\right) = -0{,}076\,°/\text{g}$
+(levemente sobresterçante).
+
+Somando o momento auto-alinhante ($t_{p0} = 30\un{mm}$): $K = +0{,}094\,°/\text{g}$.
+
+O simulador mede $K = 0{,}138\,°/\text{g}$: a diferença restante é a sensibilidade do pneu à carga com a
+transferência lateral. Ou seja, o carro padrão é \textbf{quase neutro, levemente subesterçante}.
+\end{exemplo}
+
+\subsection{Resultados do setup padrão e exemplo de comparação}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_rampa.pdf}
+\caption{Rampa de esterço a 40 km/h, A (TLLTD 52\%) e B (TLLTD 60\%). Esquerda: volante necessário para cada
+aceleração lateral; a curva sobe e depois "volta" quando o carro passa do limite. Direita: o torque cresce, atinge o
+pico e alivia.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_varredura_degrau.pdf}
+\caption{Esquerda: varredura a 10 km/h; a diferença entre ida e volta vem da dinâmica do carro (o atrito padrão é 0).
+Direita: resposta da guinada a um degrau de volante; o carro é bem amortecido e fica mais lento com a velocidade.}
+\end{figure}
+
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{Yrrrl}
+\cab\thc{Métrica} & \thc{A: TLLTD 52\%} & \thc{B: TLLTD 60\%} & \thc{B − A} & \thc{Unid.} \\
+Gradiente de subesterço & 0,138 & 0,186 & +0,048 & °/g \\
+Gradiente de torque no volante & 12,71 & 12,73 & +0,02 & N·m/g \\
+Aceleração lateral máxima (40 km/h) & 1,336 & 1,306 & −0,030 & g \\
+Aceleração lateral máxima (70 km/h) & 1,373 & 1,348 & −0,025 & g \\
+Pico de torque no volante & 13,48 & 13,06 & −0,42 & N·m \\
+Volta no Skidpad (estimada) & 5,243 & 5,302 & +0,059 & s \\
+Torque no batente (10 km/h) & 3,44 & 3,44 & 0 & N·m \\
+Tempo de resposta a 30 / 50 / 70 km/h & 58 / 83 / 111 & 59 / 82 / 108 & --- & ms \\
+\end{tabularx}}
+
+\textbf{Leitura:} mandar mais transferência de carga para a frente aumenta o subesterço em 35\%, reduz o limite em
+cerca de 2\% e custa 0,06 s por volta no Skidpad, sem mudar o peso da direção. É exatamente o que a teoria prevê.
+
+\begin{nota}[Como ler uma comparação]
+Diferenças grandes e consistentes (o subesterço variando 35\%, por exemplo) são tendências confiáveis mesmo sem o
+pneu calibrado. Diferenças de poucos por cento podem se inverter com o pneu real: trate-as como empate até a
+calibração.
+\end{nota}
+
+% =================== 6 PARÂMETROS ===================
+\secaocont{Parâmetros de entrada}
+
+Todos os parâmetros são editáveis no painel, salvos no arquivo de setup e restaurados ao abrir o app. A faixa é a
+validação do software: fora dela o valor é recusado. \textbf{Os valores padrão são típicos de um FSAE, não do carro
+da Route.}
+
+\newcommand{\partab}[1]{{\tabfont\rowcolors{2}{white}{panel}%
+\begin{longtable}{L{4.1cm}L{1.1cm}L{1.6cm}L{2.2cm}L{5.3cm}}
+\cab\thc{Parâmetro} & \thc{Unid.} & \thc{Padrão} & \thc{Faixa} & \thc{Significado / quem fornece}\\\endhead
+#1
+\end{longtable}}}
+
+\subsection{Direção}
+\partab{
+Curso do volante & ° & 135 & 30 – 720 & Até o batente, para cada lado. Direção (CAD) \\
+Steering ratio & :1 & 5,0 & 1 – 30 & Graus de volante por grau de roda (média). Direção \\
+Ackermann & \% & 80 & −100 – 200 & 0 = paralelo, 100 = ideal. Direção \\
+Caster & ° & 4,5 & 0 – 15 & Vista lateral do pino mestre. Suspensão \\
+Offset do cubo & mm & 0 & −30 – 60 & Positivo reduz o trail. Suspensão \\
+Scrub radius & mm & 15 & −60 – 100 & Offset lateral do pino no solo. Suspensão \\
+KPI & ° & 5,0 & 0 – 20 & Vista frontal do pino mestre. Suspensão \\
+Atrito da cremalheira & N·m & 0 & 0 – 20 & No volante. Medir no carro (seção~\ref{sec:atrito}) \\
+}
+
+\subsection{Suspensão, massa e geometria}
+\partab{
+TLLTD dianteiro & \% & 52 & 0 – 100 & Fração da transferência lateral na frente. Suspensão \\
+Massa com piloto & kg & 270 & 100 – 600 & Chassi (pesagem) \\
+Peso na frente & \% & 48 & 30 – 70 & Balança nas 4 rodas \\
+Altura do CG & mm & 280 & 100 – 600 & Chassi (CAD com massas ou pesagem inclinada) \\
+Entre-eixos & mm & 1550 & 1000 – 3000 & Regulamento: mínimo 1525 mm. Chassi \\
+Bitola dianteira & mm & 1200 & 800 – 2000 & Suspensão (CAD) \\
+Bitola traseira & mm & 1180 & 800 – 2000 & Suspensão (CAD) \\
+Inércia em guinada & kg·m² & 110 & 20 – 600 & Chassi (CAD com massas) \\
+}
+
+\subsection{Aerodinâmica, trem de força e resistências}
+\partab{
+Carro com asa & --- & desligado & --- & Liga downforce e CdA com asa \\
+CL·A & m² & 3,0 & 0 – 10 & Downforce. Aero \\
+Centro de pressão & \% & 46 & 10 – 90 & Fração da downforce na frente. Aero \\
+CdA com asa & m² & 1,5 & 0 – 5 & Aero \\
+CdA sem asa & m² & 1,1 & 0 – 5 & Aero \\
+Potência nas rodas & kW & 45 & 1 – 300 & Powertrain \\
+Balanço de freio & \% & 60 & 0 – 100 & Fração na frente. Freios \\
+Resistência ao rolamento & --- & 0,015 & 0 – 0,1 & Pneu \\
+Densidade do ar & kg/m³ & 1,2 & 0,5 – 2,0 & Condição do dia \\
+}
+
+\subsection{Pneu (Magic Formula)}
+Coeficientes de \textbf{ordem de grandeza} para um Hoosier 18×7,5-10; devem ser substituídos pelos ajustados com os
+dados do TTC, com fator de escala para asfalto.
+\partab{
+μ de pico & --- & 1,55 & 0,5 – 3,0 & Na carga nominal \\
+Carga nominal $F_{z0}$ & N & 700 & 200 – 3000 & Referência dos coeficientes \\
+$d\mu/dF_z$ & 1/N & $-2{,}0\times10^{-4}$ & $-10^{-3}$ – 0 & Sensibilidade do atrito à carga \\
+Rigidez $c_1$ & --- & 30 & 5 – 100 & Escala de $C_\alpha$ \\
+Rigidez $c_2$ & --- & 1,8 & 0,3 – 10 & Carga (em $F_{z0}$) em que $C_\alpha$ satura \\
+Fator de forma $C$ & --- & 1,4 & 1,05 – 2,5 & Formato da curva \\
+Fator de curvatura $E$ & --- & −1,0 & −5 – 1 & Queda depois do pico \\
+Trail pneumático em $\alpha=0$ & mm & 30 & 0 – 100 & Braço do momento auto-alinhante \\
+$\alpha$ em que o trail zera & ° & 11 & 2 – 30 & Onde o volante alivia \\
+Raio carregado & mm & 228,6 & 150 – 400 & Raio nominal de 18" \\
+}
+
+\subsection{Provas e ajustes do simulador}
+Os ajustes do simulador \textbf{não são números do carro}: controlam o piloto virtual e o modelo numérico.
+\partab{
+Raio do Skidpad & m & 9,125 & 3 – 50 & Regulamento FSAE \\
+Largura do Skidpad & m & 3,0 & 1 – 10 & Regulamento FSAE \\
+Espaçamento do slalom & m & 9 & 3 – 30 & \\
+Desvio do slalom & m & 1,5 & 0,2 – 5 & Menor que metade do espaçamento \\
+Cones do slalom & --- & 8 & 2 – 40 & \\
+Controle de tração & --- & desligado & --- & Ajuste do simulador \\
+Margem do controle de tração & \% & 90 & 10 – 100 & Ajuste do simulador \\
+Ganho do controle de velocidade & 1/s & 2,0 & 0,1 – 20 & Ajuste do simulador \\
+Velocidade máx. do volante & °/s & 900 & 50 – 5000 & Ajuste do simulador \\
+Atraso da transferência de carga & ms & 30 & 5 – 500 & Ajuste do simulador \\
+}
+
+% =================== 7 VALIDAÇÃO ===================
+\secaocont{Validação}\label{sec:validacao}
+
+As equações foram verificadas contra a teoria clássica e contra contas manuais em \textbf{70 testes automáticos}
+(58 de unidade, 6 de validação e 6 do piloto), que rodam a cada atualização do código. \textbf{Não} foi validada
+ainda a correspondência com o carro real.
+
+\subsection{Contra a teoria}
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{L{3.6cm}YL{5.4cm}}
+\cab\thc{Verificação} & \thc{Referência independente} & \thc{Resultado} \\
+Guinada em regime (36 e 45 km/h) & Modelo de bicicleta linear com o mesmo $C_\alpha$ e o momento auto-alinhante & Erro de 0,02\% e 0,07\%. Sem o $M_z$, o modelo clássico difere 1,9\% e 2,9\% --- exatamente o efeito do $M_z$ \\
+Ângulos de deriva em regime & Modelo de bicicleta & Dianteiro 22,80° (teoria) × 22,76°; traseiro 3,82° × 3,83° \\
+Resposta a degrau & Modelo linear de 2 graus de liberdade & Amortecimento ~1 previsto; sobressinal abaixo de 0,5\% de 30 a 70 km/h \\
+Limite lateral & Capacidade de cada eixo com as cargas do TLLTD (1,49 g) & 1,336 g a 40 km/h; a diferença é a tração gasta contra o arrasto das rodas esterçadas \\
+Efeito do peso na frente & Teoria: mais peso na frente = mais subesterço & 44\%: neutro; 54\%: subesterço \\
+Efeito do TLLTD & Teoria: mais transferência na frente = mais subesterço & Mesma curva: $\alpha_f-\alpha_r$ = −1,28° (TLLTD 0,42) e +9,69° (0,62) \\
+\end{tabularx}}
+
+\subsection{Contra conta manual}
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{L{4.6cm}Y}
+\cab\thc{Verificação} & \thc{Resultado} \\
+Transferência de carga & Soma das cargas = $mg$; divisões por TLLTD e por eixo exatas \\
+Downforce & Cresce com $v^2$; 125 N a 30 km/h; divisão pelo centro de pressão exata \\
+Torque das cargas verticais & Igual à fórmula de Gillespie (erro $<10^{-6}$ N·m); centraliza para os dois lados \\
+Atrito da cremalheira & Acrescenta exatamente $2\times$ o atrito à diferença entre ida e volta \\
+Ackermann & 100\% satisfaz a identidade geométrica; 0\% dá rodas paralelas; média preservada \\
+Piloto automático & Skidpad 30 km/h: erro máx. 0,16 m e ay 0,77 g (teoria 0,78 g); slalom 9 m a 25 km/h passa a 1,09 m dos cones \\
+\end{tabularx}}
+
+\begin{importante}[O que ainda não foi validado]
+\begin{itemize}
+  \item \textbf{Pneu:} coeficientes de ordem de grandeza, sem dados do TTC.
+  \item \textbf{Correlação com o carro:} nenhuma comparação com telemetria real ainda --- o passo mais importante.
+  \item \textbf{Resposta transitória:} sem relaxação do pneu, tende a ser mais rápida que a real.
+  \item \textbf{Windows:} o instalador é compilado automaticamente, mas os testes manuais da interface foram feitos no Linux.
+\end{itemize}
+\end{importante}
+
+% =================== 8 RELEASE ===================
+\secaocont{Versão 0.2.0 e releases}
+
+\subsection{Como instalar}
+Baixe em \href{https://github.com/DaniloSelliJunior/apexfsae/releases/latest}{github.com/DaniloSelliJunior/apexfsae/releases/latest}:
+
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{L{2.8cm}L{5.4cm}Y}
+\cab\thc{Sistema} & \thc{Arquivo} & \thc{Como instalar} \\
+Windows & \campo{ApexFSAE\_0.2.0\_x64-setup.exe} & Dois cliques. No aviso "O Windows protegeu o computador": \emph{Mais informações} → \emph{Executar assim mesmo} (o instalador não tem assinatura digital paga) \\
+Windows (TI gerenciada) & \campo{ApexFSAE\_0.2.0\_x64\_en-US.msi} & O mesmo instalador em \texttt{.msi} \\
+Fedora & \campo{ApexFSAE-0.2.0-1.x86\_64.rpm} & \campo{sudo dnf install ./ApexFSAE-0.2.0-1.x86\_64.rpm} \\
+Ubuntu/Debian & \campo{ApexFSAE\_0.2.0\_amd64.deb} & \campo{sudo apt install ./ApexFSAE\_0.2.0\_amd64.deb} \\
+\end{tabularx}}
+
+\subsection{Histórico}
+\textbf{v0.2.0 (20/12/2026)} --- piloto automático ligado por padrão; controle de tração desligado por padrão;
+painel de setup em níveis; setup guardado entre sessões; análise com as 6 métricas principais.
+
+\textbf{v0.1.0 (16/12/2026, não publicada)} --- primeira versão completa: física, direção com KPI, caster e atrito,
+aerodinâmica opcional, piloto automático, interface, análise A × B, identidade visual, instaladores e testes
+automáticos.
+
+\subsection{Numeração e processo}
+Versionamento semântico \texttt{MAIOR.MENOR.CORREÇÃO}: correção de erro sobe o último número; funcionalidade nova ou
+mudança de modelo sobe o do meio; a \textbf{versão 1.0.0} fica reservada para quando o simulador estiver
+correlacionado com o carro e os valores absolutos puderem ser usados. Cada versão é registrada no
+\texttt{CHANGELOG.md} do repositório e os instaladores são gerados automaticamente pelo GitHub Actions. A
+documentação detalhada fica na pasta \texttt{docs/} do repositório e é atualizada junto com o código.
+
+% =================== 9 ROADMAP ===================
+\secaocont{Limitações e próximas versões}
+
+\subsection{O que o modelo não representa}
+{\tabfont\rowcolors{2}{white}{panel}
+\begin{tabularx}{\linewidth}{L{5.2cm}YL{2.8cm}}
+\cab\thc{Limitação} & \thc{Efeito} & \thc{Resolve em} \\
+Pneu sem dados medidos & Valores absolutos não são previsão & v0.4.0 \\
+Sem câmber nem rolagem & Ganho de câmber e rolagem não aparecem & v0.5.0 \\
+TLLTD como entrada & Não avalia diretamente troca de barra & v0.5.0 \\
+Sem relaxação do pneu & Transitório mais rápido que o real & v0.4.0 \\
+Steering ratio e Ackermann constantes & Linkagens reais variam com o ângulo & v0.3.0 \\
+Diferencial só aberto & Autoblocante muda o comportamento em curva & Depois \\
+KPI simplificado & Pode subestimar o efeito do KPI & v0.3.0 \\
+Sem torção do pneu parado & Torque de manobra parada subestimado & --- \\
+Aero sem altura ao solo & Downforce simplificada & Depois \\
+\end{tabularx}}
+
+\subsection{Roadmap}
+\begin{tcolorbox}[enhanced,colback=white,colframe=line,boxrule=0.6pt,arc=2pt,left=10pt,right=10pt,fontupper=\small]
+\textcolor{routered}{\bfseries v0.3.0 --- Dados da Route e correlação}
+\begin{itemize}
+  \item Setup padrão com os valores reais do carro da Route.
+  \item Curva de direção importada do CAD (volante → roda interna e externa).
+  \item Correlação: sobrepor um skidpad real, exportado pelo Route-Telemetry-Converter, ao simulado.
+  \item Atrito da cremalheira medido.
+\end{itemize}
+\textcolor{routered}{\bfseries v0.4.0 --- Pneu calibrado}
+\begin{itemize}
+  \item Coeficientes da Magic Formula ajustados com o TTC, fator de escala para asfalto e relaxação do pneu.
+\end{itemize}
+\textcolor{routered}{\bfseries v0.5.0 --- Suspensão}
+\begin{itemize}
+  \item Molas, barras e centros de rolagem → TLLTD e ângulo de rolagem; câmber estático e ganho de câmber.
+\end{itemize}
+\textcolor{routered}{\bfseries Depois}
+\begin{itemize}
+  \item Diferencial autoblocante com rotação das rodas; diagrama MMM e g-g; aerodinâmica com altura ao solo;
+        assinatura do instalador.
+\end{itemize}
+\end{tcolorbox}
+
+\subsection{Referências}
+{\small
+\begin{itemize}
+  \item T. D. Gillespie. \emph{Fundamentals of Vehicle Dynamics}. SAE, 1992 --- cap. 6 (curva em regime) e cap. 8 (direção).
+  \item W. F. Milliken, D. L. Milliken. \emph{Race Car Vehicle Dynamics}. SAE, 1995 --- cap. 5–6, 18 e 19.
+  \item H. B. Pacejka. \emph{Tire and Vehicle Dynamics}, 3ª ed. Butterworth-Heinemann, 2012 --- Magic Formula.
+  \item ISO 4138 (regime permanente em curva) e ISO 7401 (resposta transitória a esterço).
+  \item R. C. Coulter. \emph{Implementation of the Pure Pursuit Path Tracking Algorithm}. CMU-RI-TR-92-01, 1992.
+\end{itemize}}
+
+\end{document}

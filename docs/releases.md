@@ -39,7 +39,7 @@ Um arquivo de setup salvo numa versão continua abrindo nas seguintes: campos no
    - `src-tauri/tauri.conf.json` → `"version"`
    - `src-tauri/Cargo.toml` → `version`
    - `package.json` → `"version"`
-3. **Estado da versão** nesta página: atualize a tabela acima.
+3. **Estado da versão** nesta página: atualize a tabela acima. Gere o PDF técnico da versão ([como](pdf/README.md)).
 4. Commit e push para `main`. Espere o workflow **Testes** ficar verde em *Actions*.
 5. **Gerar os instaladores:** *Actions → Release → Run workflow → Run workflow*. Leva ~15 minutos.
 6. **Publicar:** em *Releases* aparece o rascunho *ApexFSAE vX.Y.Z* com 5 arquivos. Clique no lápis, cole no texto
